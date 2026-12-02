@@ -237,17 +237,24 @@ const Yahoo = withAgg({
   }
 }, { '3m': '1m', '2h': '1h', '4h': '1h' });
 
-// ---- Broker charts through MetaApi (XM demo kept logged-in in the cloud) — users install nothing else
-// proxy = URL of the ChartPro data backend (holds the MetaApi token server-side). token/account = direct mode for one computer only.
-const MAPI = (() => { const c = { proxy: typeof DATA_BACKEND !== 'undefined' ? DATA_BACKEND : '', token: '', account: '', region: '' }; const o = store.get('mapi', {}); for (const k in o) if (o[k]) c[k] = o[k]; return c; })();
-const MT_TF = { '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '1d': '1d', '1w': '1w' };
+// ---- Broker charts (XM demo) through the ChartPro relay.
+// MetaTrader 5 runs on ONE always-on Windows computer/VPS with ChartPro Agent; the agent sends data to the relay
+// (free Node host such as Botkeep). Apps only know the relay URL — the broker login never leaves MT5.
+const MAPI = (() => { const c = { proxy: typeof DATA_BACKEND !== 'undefined' ? DATA_BACKEND : '' }; const o = store.get('relay', {}); if (o.proxy) c.proxy = o.proxy; return c; })();
 const FX_MAP = { GOLD: 'XAUUSD', SILVER: 'XAGUSD', PLATINUM: 'XPTUSD', PALLADIUM: 'XPDUSD', OIL: 'USOIL', WTI: 'USOIL', USOIL: 'USOIL', BRENT: 'UKOIL', UKOIL: 'UKOIL', NGAS: 'NATGAS', NATGAS: 'NATGAS', GSOIL: 'GASOIL', COPPER: 'COPPER' };
 const CCY = { USD: 'U.S. Dollar', EUR: 'Euro', GBP: 'British Pound', JPY: 'Japanese Yen', AUD: 'Australian Dollar', NZD: 'New Zealand Dollar', CAD: 'Canadian Dollar', CHF: 'Swiss Franc', SGD: 'Singapore Dollar', HKD: 'Hong Kong Dollar', NOK: 'Norwegian Krone', SEK: 'Swedish Krona', DKK: 'Danish Krone', PLN: 'Polish Zloty', HUF: 'Hungarian Forint', CZK: 'Czech Koruna', TRY: 'Turkish Lira', ZAR: 'South African Rand', MXN: 'Mexican Peso', CNH: 'Chinese Yuan', RUB: 'Russian Ruble', XAU: 'Gold Spot', XAG: 'Silver Spot', XPT: 'Platinum Spot', XPD: 'Palladium Spot' };
 const FX_DESC = { USOIL: 'Crude Oil (WTI)', UKOIL: 'Brent Crude Oil', NATGAS: 'Natural Gas', GASOIL: 'Gasoil', COPPER: 'Copper', US30: 'Dow Jones 30', US500: 'S&P 500', US100: 'Nasdaq 100', US2000: 'Russell 2000', GER40: 'DAX 40', UK100: 'FTSE 100', JP225: 'Nikkei 225', EU50: 'Euro Stoxx 50', FRA40: 'CAC 40', AUS200: 'ASX 200', HK50: 'Hang Seng 50', CHI50: 'China A50', SPAIN35: 'IBEX 35', NETH25: 'AEX 25', SWI20: 'SMI 20' };
 const CRYPTO_BASES = ['BTC', 'ETH', 'LTC', 'XRP', 'BCH', 'SOL', 'ADA', 'DOGE', 'DOT', 'LINK', 'XLM', 'EOS', 'BNB', 'AVAX', 'MATIC', 'UNI', 'TRX', 'SHIB', 'TON'];
 function fxName(n) { const u = n.toUpperCase().replace(/[#.]+[A-Z0-9]*$/, ''); const b = u.replace(/CASH$/, ''); return FX_MAP[b] || b; }
-function fxCat(n) {
-  const u = n.toUpperCase(), f = fxName(n);
+function fxCat(n, path) {
+  const u = n.toUpperCase(), f = fxName(n), pa = (path || '').toLowerCase();
+  if (/metal|gold|silver/.test(pa)) return 'metals';
+  if (/energ|oil|gas/.test(pa)) return 'energy';
+  if (/agri|soft|grain/.test(pa)) return 'agri';
+  if (/crypto/.test(pa)) return 'crypto';
+  if (/stock|share|equit/.test(pa)) return 'stocks';
+  if (/indic|index|cash/.test(pa)) return 'indices';
+  if (/forex|fx/.test(pa)) return 'forex';
   if (/^(XAU|XAG|XPT|XPD)/.test(f) || f === 'COPPER') return 'metals';
   if (['USOIL', 'UKOIL', 'NATGAS', 'GASOIL'].includes(f)) return 'energy';
   if (/CORN|WHEAT|SOYBEAN|COCOA|COFFEE|SUGAR|COTTON/.test(u)) return 'agri';
@@ -258,62 +265,54 @@ function fxCat(n) {
 }
 function fxDesc(n, spec) { const f = fxName(n); if (FX_DESC[f]) return FX_DESC[f]; if (/^[A-Z]{6}$/.test(f) && CCY[f.slice(0, 3)] && CCY[f.slice(3)]) return `${CCY[f.slice(0, 3)]} / ${CCY[f.slice(3)]}`; return (spec && spec.description) || f; }
 const MetaApiFeed = {
-  id: 'MT', cat: 'mixed', symbols: [], ok: false, err: '', region: MAPI.region || 'new-york', spec: {}, day: {}, dayT: {}, backoff: 0,
-  configured: () => !!(MAPI.proxy || (MAPI.token && MAPI.account)),
-  direct: () => !MAPI.proxy,
-  url(kind, path) { return this.direct() ? `https://${kind === 'md' ? 'mt-market-data-client-api-v1' : 'mt-client-api-v1'}.${this.region}.agiliumtrade.ai/users/current/accounts/${MAPI.account}${path}` : MAPI.proxy.replace(/\/+$/, '') + path; },
-  async api(kind, path) {
-    if (Date.now() < this.backoff) throw new Error('Rate limited, retrying soon');
-    const r = await fetch(this.url(kind, path), this.direct() ? { headers: { 'auth-token': MAPI.token } } : {});
-    if (r.status === 429) { this.backoff = Date.now() + 15000; throw new Error('Too many requests (MetaApi free plan limit) — slowing down'); }
+  id: 'MT', cat: 'mixed', symbols: [], ok: false, err: '', day: {}, backoff: 0, info: null,
+  configured: () => !!MAPI.proxy,
+  url(path) { return MAPI.proxy.replace(/\/+$/, '') + path; },
+  async api(path) {
+    if (Date.now() < this.backoff) throw new Error('waiting');
+    const r = await fetch(this.url(path));
     let j = null; try { j = await r.json(); } catch (e) {}
-    if (!r.ok) throw new Error((j && (j.message || j.error)) || ('MetaApi HTTP ' + r.status));
+    if (r.status === 503 || r.status === 504) this.backoff = Date.now() + 5000;
+    if (!r.ok) throw new Error((j && j.error) || ('Relay HTTP ' + r.status));
     return j;
   },
   async connect() {
-    if (!this.configured()) { this.ok = false; this.err = 'not configured'; return false; }
-    const regions = !this.direct() || MAPI.region ? [MAPI.region || this.region] : ['new-york', 'london', 'singapore'];
-    let names = null, err;
-    for (const r of regions) { this.region = r; try { names = await this.api('c', '/symbols'); break; } catch (e) { err = e; } }
-    if (!names) { this.ok = false; this.err = err ? err.message : 'failed'; return false; }
-    this.symbols = [...new Set(names)].map(n => ({ t: n, name: fxName(n), desc: fxDesc(n), cat: fxCat(n), ex: '' })).sort((a, b) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || a.name.localeCompare(b.name));
-    this.ok = true; this.err = ''; return true;
+    if (!this.configured()) { this.ok = false; this.err = 'not set up'; return false; }
+    try {
+      const st = await this.api('/api/status'); this.info = st;
+      if (!st.connected) throw new Error('MetaTrader 5 is not logged in on the agent computer');
+      const j = await this.api('/api/symbols');
+      this.symbols = j.symbols.map(x => ({ t: x.name, name: fxName(x.name), desc: fxDesc(x.name, { description: x.desc }), cat: fxCat(x.name, x.path), digits: x.digits, ex: '' }))
+        .sort((a, b) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || a.name.localeCompare(b.name));
+      this.ok = true; this.err = ''; return true;
+    } catch (e) { this.ok = false; this.err = /fetch/i.test(e.message) ? 'relay not reachable' : e.message; return false; }
   },
   async loadSymbols() { if (!this.ok) await this.connect(); return this.symbols; },
-  async ensureSpec(sym) {
-    if (this.spec[sym]) return this.spec[sym];
-    try { const sp = await this.api('c', `/symbols/${encodeURIComponent(sym)}/specification`); this.spec[sym] = sp; const m = this.symbols.find(x => x.t === sym); if (m) { m.digits = sp.digits; if (!FX_DESC[m.name] && fxCat(sym) === 'stocks' && sp.description) m.desc = sp.description; } } catch (e) {}
-    return this.spec[sym];
-  },
-  parse: arr => (arr || []).map(c => ({ time: Math.floor(Date.parse(c.time) / 1000), open: +c.open, high: +c.high, low: +c.low, close: +c.close, volume: +(c.tickVolume || c.volume || 0) })),
   async klines(sym, tf, end) {
     if (!this.ok) await this.connect();
-    if (!this.ok) throw new Error('XM charts are not connected (' + this.err + ')');
-    await this.ensureSpec(sym);
-    const q = `?limit=1000${end ? '&startTime=' + encodeURIComponent(new Date((end - 1) * 1000).toISOString()) : ''}`;
-    const bars = this.parse(await this.api('md', `/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes/${MT_TF[tf]}/candles${q}`));
-    const seen = new Set(); return bars.filter(b => (!end || b.time < end) && !seen.has(b.time) && seen.add(b.time)).sort((a, b) => a.time - b.time);
+    if (!this.ok) throw new Error('XM charts are not available (' + this.err + ')');
+    const j = await this.api(`/api/candles?symbol=${encodeURIComponent(sym)}&tf=${tf}&count=1500${end ? '&end=' + end : ''}`);
+    const seen = new Set(); return j.candles.filter(b => (!end || b.time < end) && !seen.has(b.time) && seen.add(b.time)).sort((a, b) => a.time - b.time);
   },
   subscribe(sym, tf, onBar, onState) {
     let dead = false;
     const loop = async () => {
       if (dead) return;
       try {
-        const [c, p] = await Promise.all([this.api('c', `/symbols/${encodeURIComponent(sym)}/current-candles/${MT_TF[tf]}?keepSubscription=true`), this.api('c', `/symbols/${encodeURIComponent(sym)}/current-price`)]);
-        const f = 'MT:' + sym; S.bidask = { bid: p.bid, ask: p.ask }; S.prices[f] = p.bid; if (c) this.parse([c]).forEach(onBar); onState(true, 'live');
+        const j = await this.api(`/api/candles?symbol=${encodeURIComponent(sym)}&tf=${tf}&count=2`);
+        if (j.tick) { S.bidask = j.tick; S.prices['MT:' + sym] = j.tick.bid; }
+        j.candles.forEach(onBar); onState(true, 'live');
       } catch (e) { onState(false); }
-      setTimeout(loop, 2000);
+      setTimeout(loop, 1000);
     };
     loop(); return () => { dead = true; };
   },
   async tickers(list) {
-    if (!this.ok) return;
-    for (const sym of list.slice(0, 30)) {
-      try {
-        const f = 'MT:' + sym, p = await this.api('c', `/symbols/${encodeURIComponent(sym)}/current-price`), px = p.bid;
-        if (!this.dayT[sym] || Date.now() - this.dayT[sym] > 10 * 60000) { this.dayT[sym] = Date.now(); try { const d = this.parse(await this.api('md', `/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes/1d/candles?limit=2`)).sort((a, b) => a.time - b.time); if (d.length) this.day[sym] = { prev: d.length > 1 ? d[d.length - 2].close : d[0].open, hi: d[d.length - 1].high, lo: d[d.length - 1].low }; } catch (e) {} }
-        S.prices[f] = px; const dd = this.day[sym]; if (dd) { S.changes[f] = (px / dd.prev - 1) * 100; S.info[f] = { hi: Math.max(dd.hi, px), lo: Math.min(dd.lo, px), qv: null }; }
-      } catch (e) { if (/Rate|Too many/.test(e.message)) break; }
+    if (!this.ok || !list.length) return;
+    const j = await this.api('/api/ticks?symbols=' + encodeURIComponent([...new Set(list)].slice(0, 60).join(',')));
+    for (const sym in j.ticks) {
+      const t = j.ticks[sym], f = 'MT:' + sym; S.prices[f] = t.bid;
+      if (t.prev) { S.changes[f] = (t.bid / t.prev - 1) * 100; S.info[f] = { hi: t.hi, lo: t.lo, qv: null }; }
     }
   }
 };
@@ -335,7 +334,7 @@ function descOf(s) {
 }
 const CAT_ORDER = ['metals', 'energy', 'agri', 'crypto', 'forex', 'indices', 'stocks'];
 const CAT_LABEL = { metals: 'Metals', energy: 'Energy', agri: 'Agriculture', crypto: 'Crypto', forex: 'Forex', indices: 'Indices', stocks: 'Stocks' };
-function catOf(full) { const f = FEEDS[src(full)]; if (!f) return 'crypto'; if (f.cat === 'crypto') return 'crypto'; if (src(full) === 'MT') return fxCat(tick(full)); const m = symMeta(full); return m ? m.cat : 'indices'; }
+function catOf(full) { const f = FEEDS[src(full)]; if (!f) return 'crypto'; if (f.cat === 'crypto') return 'crypto'; if (src(full) === 'MT') { const m = symMeta(full); return m ? m.cat : fxCat(tick(full)); } const m = symMeta(full); return m ? m.cat : 'indices'; }
 const LOGO_COL = { metals: '#f9a825', energy: '#37474f', agri: '#7cb342', crypto: '#f7931a', forex: '#2962ff', indices: '#5d4037', stocks: '#00897b' };
 function logo(s) {
   const c = catOf(s), d = disp(s); let col = LOGO_COL[c], ch = d[0];

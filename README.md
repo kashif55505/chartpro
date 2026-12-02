@@ -43,7 +43,7 @@ npm run dist       # installer dist/ mein banayen (Windows par)
 | `src/` | App ka asal code (HTML, CSS, JavaScript) |
 | `build.js` | `src/` se `app/ChartPro.html` banata hai |
 | `main.js`, `preload.js` | Desktop window aur khud-update |
-| `server/chartpro_server.py` | XM / MT5 bridge (abhi istemal nahi ho raha; baad mein accounts ke liye) |
 | `.github/workflows/release.yml` | Installer bana kar release karta hai |
-| `worker/worker.js` | Data backend (Cloudflare Worker) jo XM/MetaApi token apne paas rakhta hai |
+| `relay/server.js` | Relay (Botkeep par) jo XM ka chart data apps tak pohnchata hai |
+| `server/chartpro_agent.py` | ChartPro Agent: MT5 wale computer par chalta hai (Releases mein `.exe`) |
 | `GUIDE.md` | Istemal ka tareeqa (tools aur shortcuts) |

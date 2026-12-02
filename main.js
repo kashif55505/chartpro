@@ -43,13 +43,6 @@ app.whenReady().then(() => {
     h['Access-Control-Allow-Origin'] = ['*'];
     cb({ responseHeaders: h });
   });
-  // MetaApi (broker charts): make sure the desktop page may call it
-  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://*.agiliumtrade.ai/*'] }, (d, cb) => {
-    const h = d.responseHeaders || {};
-    for (const k of Object.keys(h)) if (k.toLowerCase().startsWith('access-control-allow-')) delete h[k];
-    h['Access-Control-Allow-Origin'] = ['*']; h['Access-Control-Allow-Headers'] = ['auth-token, content-type']; h['Access-Control-Allow-Methods'] = ['GET, POST, OPTIONS'];
-    cb({ responseHeaders: h, statusLine: d.method === 'OPTIONS' ? 'HTTP/1.1 204 No Content' : d.statusLine });
-  });
   createWindow();
   setupUpdater();
 });

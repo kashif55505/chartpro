@@ -50,6 +50,17 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         run: npm ci
 
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.skip == 'false'
+        with:
+          python-version: '3.12'
+
+      - name: Build ChartPro Agent (runs next to MetaTrader 5)
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          pip install MetaTrader5 pyinstaller
+          pyinstaller --onefile --console --name ChartPro-Agent --distpath agent-dist server/chartpro_agent.py
+
       - name: Build installer
         if: steps.check.outputs.skip == 'false'
         run: npm run dist
@@ -65,6 +76,6 @@ jobs:
           V="${{ steps.v.outputs.version }}"
           ls dist
           gh release create "v$V" \
-            "dist/ChartPro-Setup-$V.exe" "dist/ChartPro-Setup-$V.exe.blockmap" dist/latest.yml \
+            "dist/ChartPro-Setup-$V.exe" "dist/ChartPro-Setup-$V.exe.blockmap" dist/latest.yml agent-dist/ChartPro-Agent.exe \
             --target "$GITHUB_SHA" --title "ChartPro $V" \
-            --notes "Download **ChartPro-Setup-$V.exe** and install it once. Installed apps update themselves from here."
+            --notes "Download **ChartPro-Setup-$V.exe** and install it once. Installed apps update themselves from here. **ChartPro-Agent.exe** is only for the one always-on computer that runs MetaTrader 5."

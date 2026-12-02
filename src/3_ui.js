@@ -267,21 +267,16 @@ function chartSettings() {
       stat: `<div class="fr"><label>Symbol</label><div class="ctl">${chk('legendVals', 'OHLC values')}</div></div>`,
       sc: `<div class="fr"><label>Price label</label><div class="ctl">${chk('countdown', 'Countdown to bar close')}</div></div>`,
       cv: `<div class="fr"><label>Background</label><div class="ctl">${swatch('bg', S.cfg.bg)}</div></div><div class="fr"><label>Grid lines</label><div class="ctl">${chk('grid', 'Show')}${swatch('gridColor', S.cfg.gridColor)}</div></div><div class="fr"><label>Favorites toolbar</label><div class="ctl"><label class="chk"><input type="checkbox" data-fb ${store.get('favBar', true) ? 'checked' : ''}>Show favorite drawing tools</label></div></div>`,
-      dt: `<p class="note">Spot Gold, Silver, Oil, forex and indices come from your broker account (XM demo), kept logged in on MetaApi's cloud. Crypto comes from Binance. Users install nothing else.</p>
-        <div class="fr"><label>Status</label><div class="ctl" id="mtStat">${MetaApiFeed.ok ? `<span style="color:#089981">● Connected — ${MetaApiFeed.symbols.length} symbols ${MetaApiFeed.direct() ? '(direct, region ' + esc(MetaApiFeed.region) + ')' : '(via data backend)'}</span>` : MetaApiFeed.configured() ? `<span style="color:#f23645">● Not connected: ${esc(MetaApiFeed.err || 'connecting…')}</span>` : '<span style="color:#787b86">● Not set up</span>'}</div></div>
-        <div class="fr"><label>Data backend URL</label><div class="ctl"><input type="text" id="mtPx" style="width:100%" placeholder="https://chartpro-data.yourname.workers.dev" value="${esc(MAPI.proxy)}"></div></div>
-        <details style="margin:6px 0"><summary class="note" style="cursor:pointer">Advanced: connect this computer directly with a MetaApi token</summary>
-        <div class="fr"><label>MetaApi account ID</label><div class="ctl"><input type="text" id="mtAcc" style="width:100%" value="${esc(MAPI.account)}"></div></div>
-        <div class="fr"><label>Access token</label><div class="ctl"><input type="password" id="mtTok" style="width:100%" value="${esc(MAPI.token)}"></div></div>
-        <div class="fr"><label>Region</label><div class="ctl"><select id="mtReg">${['', 'new-york', 'london', 'singapore'].map(r => `<option value="${r}" ${MAPI.region === r ? 'selected' : ''}>${r || 'Auto-detect'}</option>`).join('')}</select></div></div></details>
-        <button class="btn" id="mtConn" type="button">Connect</button>
-        <p class="note">The backend URL normally comes built into the app. The token stays on the backend and is never inside the app. Anything typed here is saved on this computer only.</p>`,
+      dt: `<p class="note">XAUUSD, XAGUSD, oil, forex and indices come from the broker account (XM demo) running in MetaTrader 5 on one always-on computer with ChartPro Agent. Crypto comes from Binance. Users install nothing else and never need the broker login.</p>
+        <div class="fr"><label>Status</label><div class="ctl" id="mtStat">${MetaApiFeed.ok ? `<span style="color:#089981">● Connected — ${MetaApiFeed.symbols.length} symbols${MetaApiFeed.info && MetaApiFeed.info.server ? ' · ' + esc(MetaApiFeed.info.server) : ''}</span>` : MetaApiFeed.configured() ? `<span style="color:#f23645">● Not connected: ${esc(MetaApiFeed.err || 'connecting…')}</span>` : '<span style="color:#787b86">● Not set up</span>'}</div></div>
+        <div class="fr"><label>Relay address</label><div class="ctl"><input type="text" id="mtPx" style="width:100%" placeholder="https://xxxx.bot-keep.xyz" value="${esc(MAPI.proxy)}"><button class="btn" id="mtConn" type="button">Connect</button></div></div>
+        <p class="note">The relay address normally comes built into the app. Anything typed here is saved on this computer only.</p>`,
       ab: `<p>ChartPro${typeof APP_VERSION !== 'undefined' ? ' version ' + esc(APP_VERSION) : ''}</p><p class="note">Charts: crypto from Binance, Bybit, OKX and Coinbase (live). Futures, forex and indices (Gold GC1!, Silver SI1!, Oil CL1! …) come delayed, like TradingView without a paid data plan.</p><div id="aboutUpd"></div>`,
     }[tab];
     if (tab === 'ab' && typeof updSection === 'function') updSection(root.querySelector('#aboutUpd'));
     if (tab === 'dt') root.querySelector('#mtConn').onclick = async () => {
-      const v = { proxy: root.querySelector('#mtPx').value.trim(), account: root.querySelector('#mtAcc').value.trim(), token: root.querySelector('#mtTok').value.trim(), region: root.querySelector('#mtReg').value };
-      store.set('mapi', v); Object.assign(MAPI, v); MetaApiFeed.region = v.region || 'new-york'; MetaApiFeed.ok = false;
+      const v = { proxy: root.querySelector('#mtPx').value.trim() };
+      store.set('relay', v); Object.assign(MAPI, v); MetaApiFeed.ok = false;
       root.querySelector('#mtStat').textContent = 'Connecting…';
       const ok = await MetaApiFeed.connect(); body();
       if (ok) { toast(`Broker charts connected: ${MetaApiFeed.symbols.length} symbols`, 's'); seedFromBroker(); renderWatchlist(); pollOtherTickers(); }

@@ -1,0 +1,9 @@
+{
+  "name": "chartpro-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Relays read-only MT5 chart data from ChartPro Agent to ChartPro apps",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

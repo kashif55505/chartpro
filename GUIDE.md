@@ -3,7 +3,7 @@
 Sirf analysis ka software hai. Koi account jorna nahi padta.
 
 ## Markets
-- **Spot (XM demo, live):** XAUUSD Gold, XAGUSD Silver, USOIL, UKOIL, NATGAS, forex, indices (US30, US500…), stocks. Users ko kuch install ya login nahi karna.
+- **XM (live):** XAUUSD Gold, XAGUSD Silver, USOIL, UKOIL, NATGAS, forex, indices, stocks. Ye ek hamesha-on computer/VPS ke MT5 se aate hain. Users ko kuch install ya login nahi karna.
 - **Futures (bina account, ~10 min delayed, TradingView ki tarah):**
   - Metals: Gold GC1!, Silver SI1!, Copper HG1!, Platinum PL1!, Palladium PA1!
   - Energy: Crude Oil CL1!, Brent BZ1!, Natural Gas NG1!, Gasoline, Heating Oil
@@ -53,33 +53,35 @@ Chart par koi bhi letter type karein (jaise `gold`, `gc`, `oil`, `btc`) to symbo
 ## Updates
 Naya version aane par upar hara **Update** button aata hai. Click karein, phir **Restart to update** dabayen.
 
-## XM spot charts ka setup (sirf owner, ek dafa)
-ChartPro ka token app ke andar nahi hota. Wo ek chhote free backend (Cloudflare Worker) par rehta hai, aur app sirf us ka link jaanti hai.
+## XM charts ka setup (sirf owner, ek dafa)
+```
+[Windows VPS: MT5 (XM login) + ChartPro-Agent.exe] ──► [Botkeep: relay] ──► [har ChartPro]
+```
+Aap ka XM login sirf VPS ke MT5 mein rehta hai. App, Botkeep ya GitHub par kahin nahi.
 
-**1. MetaApi**
-- https://app.metaapi.cloud par account banayen.
-- Accounts mein **Add account** karein aur XM demo daalein (MT5 ya MT4). Investor (read-only) password behtar hai.
-- Status **Connected** hone ka intezaar karein.
-- Account card se ye do cheezein note karein:
-  - **Account access token**
-  - **Account ID**
-  - **Region** (jaise `london`)
+**1. Botkeep par relay**
+- botkeep.cloud par **New server** banayen.
+  - **Runtime:** Node.js 22
+  - **Source:** GitHub, repository `kashif55505/chartpro`, branch `main`
+  - **Start command:** `node relay/server.js`
+- **Environment Variables** mein ek variable banayen:
+  - Name: `AGENT_KEY`
+  - Value: koi lamba random code, jaise `k8Q2-…`, kam az kam 20 akshar. Ise kisi ko na batayen.
+- Deploy karein. Phir server ka web address (jaise `https://xxxx.bot-keep.xyz`) browser mein kholen. Wahan `{"ok":true,"agent":false}` aana chahiye.
 
-**2. Cloudflare Worker (free)**
-- https://dash.cloudflare.com par account banayen.
-- **Workers & Pages** → **Create** → **Create Worker** dabayen. Naam `chartpro-data` rakhen aur **Deploy** dabayen.
-- **Edit code** dabayen. Wahan ka saara code mita kar is repository ki `worker/worker.js` ka code paste karein, phir **Deploy** dabayen.
-- Worker → **Settings** → **Variables and Secrets** mein ye teen add karein, phir **Deploy** dabayen:
-  - `METAAPI_TOKEN` (Secret): token
-  - `METAAPI_ACCOUNT_ID` (Secret): account ID
-  - `METAAPI_REGION` (Text): region
-- Browser mein `https://chartpro-data.<aapka-naam>.workers.dev/status` kholen. Wahan `"configured":true` aana chahiye.
+**2. Windows VPS (jaise Azure ka free B1s)**
+- **MT5:** XM ki website se MT5 install karein, demo mein login karein aur khula chhor dein.
+- **Agent:** GitHub Releases se `ChartPro-Agent.exe` download kar ke chalayen.
+  - Pehli dafa ye do cheezen poochega: relay ka address, aur wohi `AGENT_KEY`.
+  - Window khuli rehne dein, minimize kar sakte hain.
+- Relay ka address dobara kholen. Ab `"agent":true,"mt5":true` aana chahiye.
+- **RDP window band karne ka sahi tareeqa:** sirf ✕ se band karein. Ye Windows ko sign out nahi karta, is liye MT5 aur Agent chalte rehte hain. **Sign out mat karein.**
 
 **3. GitHub**
-- Repository → **Settings** → **Secrets and variables** → **Actions** → **Variables** tab → **New repository variable**
+- Repository → **Settings** → **Secrets and variables** → **Actions** → **Variables** → **New repository variable**
   - Name: `DATA_BACKEND`
-  - Value: worker ka link (jaise `https://chartpro-data.xyz.workers.dev`)
-- Agla version release hote hi har install mein XM charts khud aa jayenge.
-- Jab tak naya version na aaye: Chart settings → **Data** mein link paste kar ke **Connect** dabayen.
+  - Value: relay ka address
+- Agle release se har ChartPro mein ye address khud aa jayega.
+- Tab tak kisi bhi laptop par: Chart settings → **Data** → relay address → **Connect**.
 
-**Note:** worker ka link jis ke paas bhi ho, wo us se sirf chart ka data le sakta hai. Orders, trading aur account ki maloomat worker rok deta hai.
+Agar VPS ya MT5 band ho jaye to sirf XM ke charts rukte hain. Crypto aur futures chalte rehte hain.

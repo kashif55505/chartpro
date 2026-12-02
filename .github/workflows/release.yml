@@ -50,8 +50,19 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         run: npm ci
 
-      - name: Build installer and publish release
+      - name: Build installer
         if: steps.check.outputs.skip == 'false'
+        run: npm run dist
+
+      - name: Publish GitHub release
+        if: steps.check.outputs.skip == 'false'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run release
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          ls dist
+          gh release create "v$V" \
+            "dist/ChartPro-Setup-$V.exe" "dist/ChartPro-Setup-$V.exe.blockmap" dist/latest.yml \
+            --target "$GITHUB_SHA" --title "ChartPro $V" \
+            --notes "Download **ChartPro-Setup-$V.exe** and install it once. Installed apps update themselves from here."

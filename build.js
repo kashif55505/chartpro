@@ -1,0 +1,20 @@
+// Builds app/ChartPro.html (one self-contained page) from src/
+const fs = require('fs');
+const path = require('path');
+const R = __dirname;
+const read = f => fs.readFileSync(path.join(R, f), 'utf8');
+
+const lib = read('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js');
+const css = read('src/style.css');
+const js = ['1_core.js', '1b_feeds.js', '2_draw.js', '3_app.js', '4_trade.js', '5_update.js'].map(f => read('src/' + f)).join('\n');
+const version = JSON.parse(read('package.json')).version;
+
+let out = read('src/template.html')
+  .replace('/*CSS*/', () => css)
+  .replace('<script>/*LIB*/</script>', () => '<script>' + lib.replace(/<\/script/g, '<\\/script') + '</script>')
+  .replace('<script>/*APP*/</script>', () => `<script>const APP_VERSION = ${JSON.stringify(version)};\n${js}</script>`);
+
+fs.mkdirSync(path.join(R, 'app'), { recursive: true });
+fs.writeFileSync(path.join(R, 'app/ChartPro.html'), out);
+fs.copyFileSync(path.join(R, 'src/icon.png'), path.join(R, 'app/icon.png'));
+console.log(`built app/ChartPro.html v${version} (${(out.length / 1024).toFixed(0)} KB)`);

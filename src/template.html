@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChartPro — Live Charts & Trading</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">Chart<b>Pro</b></div>
+    <button id="symBtn" class="sym" title="Symbol search (just start typing)"><span id="symName">BTCUSDT</span><small id="symSrc">BINANCE</small></button>
+    <div class="sep"></div>
+    <div id="tfs" class="grp"></div>
+    <div class="sep"></div>
+    <select id="ctype" title="Chart type">
+      <option value="candles">Candles</option>
+      <option value="hollow">Hollow candles</option>
+      <option value="heikin">Heikin Ashi</option>
+      <option value="bars">Bars</option>
+      <option value="line">Line</option>
+      <option value="area">Area</option>
+    </select>
+    <button id="indBtn" class="tb">ƒx Indicators</button>
+    <button id="alertBtn" class="tb" title="Add price alert at current price">⏰ Alert</button>
+    <div class="sep"></div>
+    <button id="undoBtn" class="tb ic" title="Undo (Ctrl+Z)">↶</button>
+    <button id="redoBtn" class="tb ic" title="Redo (Ctrl+Y)">↷</button>
+    <div class="grow"></div>
+    <span id="conn" class="conn">connecting…</span>
+    <button id="shotBtn" class="tb ic" title="Save chart image">📷</button>
+    <button id="fsBtn" class="tb ic" title="Fullscreen">⛶</button>
+    <button id="setBtn" class="tb ic" title="Settings / Broker bridge">⚙</button>
+    <button id="wlToggle" class="tb ic" title="Watchlist">☰</button>
+  </header>
+
+  <nav id="tools"></nav>
+
+  <main id="center">
+    <div id="chartWrap">
+      <div id="chart"></div>
+      <canvas id="ov"></canvas>
+      <div id="legend"><div id="legL1"></div><div id="quick">
+        <button id="qSell" class="qs"><small>SELL</small><span id="qBid">—</span></button>
+        <input id="qQty" type="number" step="any" min="0" title="Quantity (coins / lots)">
+        <button id="qBuy" class="qb"><small>BUY</small><span id="qAsk">—</span></button>
+      </div><div id="legInds"></div></div>
+      <div id="propBar" class="hidden"></div>
+      <input id="textEdit" class="hidden" placeholder="Type text, Enter to save">
+    </div>
+    <section id="bottom">
+      <div class="btabs">
+        <select id="acctSel" title="Trading account">
+          <option value="paper">Paper Trading (demo)</option>
+          <option value="oanda">OANDA account</option>
+          <option value="mt5">XM / MT5 account</option>
+        </select>
+        <span id="acctInfo"></span>
+        <button data-tab="pos" class="bt on">Positions</button>
+        <button data-tab="ord" class="bt">Orders</button>
+        <button data-tab="his" class="bt">History</button>
+        <button data-tab="alr" class="bt">Alerts</button>
+        <button id="botToggle" class="bt" title="Hide / show panel">▾</button>
+      </div>
+      <div id="bbody">
+        <form id="ticket">
+          <div class="sides">
+            <button type="button" data-side="buy" class="side buy on">Buy</button>
+            <button type="button" data-side="sell" class="side sell">Sell</button>
+          </div>
+          <div class="two"><label>Type<select id="oType"><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option></select></label>
+            <label id="oPriceRow">Price<input id="oPrice" type="number" step="any"></label></div>
+          <div class="two"><label><span id="qtyLbl">Qty</span><input id="oQty" type="number" step="any" min="0"></label>
+            <label title="Fill stop loss first; quantity is sized so this % of balance is at risk">Risk %<input id="oRisk" type="number" step="any" min="0" placeholder="auto qty"></label></div>
+          <div class="two"><label>Stop loss<input id="oSL" type="number" step="any" placeholder="optional"></label>
+            <label>Take profit<input id="oTP" type="number" step="any" placeholder="optional"></label></div>
+          <div id="oInfo" class="hint"></div>
+          <button id="oSubmit" type="submit" class="submit buy">Buy</button>
+        </form>
+        <div id="tabView"></div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="right">
+    <div class="rh"><b>Watchlist</b><button id="wlAdd" class="tb ic" title="Add symbol">＋</button></div>
+    <div class="wlhead"><span>Symbol</span><span>Last</span><span>Chg%</span></div>
+    <div id="wl"></div>
+    <div id="details"></div>
+  </aside>
+</div>
+
+<div id="modal" class="hidden"><div class="mbox"><div class="mhead"><b id="mTitle"></b><button id="mClose" class="tb ic">✕</button></div><div id="mBody"></div></div></div>
+<div id="toasts"></div>
+<script>/*LIB*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

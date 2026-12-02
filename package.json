@@ -1,0 +1,55 @@
+{
+  "name": "chartpro",
+  "productName": "ChartPro",
+  "version": "1.0.0",
+  "description": "Live charts, drawing tools and trading for crypto and OANDA commodities",
+  "author": "kashif55505",
+  "license": "UNLICENSED",
+  "repository": "github:kashif55505/chartpro",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "build:web": "node build.js",
+    "start": "npm run build:web && electron .",
+    "dist": "npm run build:web && electron-builder --win --publish never",
+    "release": "npm run build:web && electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0",
+    "lightweight-charts": "5.2.1"
+  },
+  "build": {
+    "appId": "com.kashif55505.chartpro",
+    "productName": "ChartPro",
+    "copyright": "ChartPro",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*"
+    ],
+    "extraResources": [
+      { "from": "server/chartpro_server.py", "to": "chartpro_server.py" },
+      { "from": "GUIDE.md", "to": "GUIDE.md" }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "ChartPro-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ChartPro"
+    },
+    "publish": [
+      { "provider": "github", "owner": "kashif55505", "repo": "chartpro", "releaseType": "release" }
+    ]
+  }
+}

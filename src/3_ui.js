@@ -69,6 +69,7 @@ function priceTick(sym, px, isMain) {
 }
 let dragPreview = null;
 drawExtra = () => {
+  if (D.hidePos) return;
   for (const a of S.alerts) {
     if (a.symbol !== S.symbol) continue;
     const pr = dragPreview && dragPreview.a === a ? dragPreview.p : a.price, y = p2y(pr); if (y == null || y < 0 || y > G.PH) continue;
@@ -77,6 +78,7 @@ drawExtra = () => {
   }
 };
 extraHit = (x, y) => {
+  if (D.hidePos) return null;
   if (!isCursorTool()) return null;
   for (const a of S.alerts) {
     if (a.symbol !== S.symbol) continue; const ly = p2y(a.price); if (ly == null || Math.abs(ly - y) > 5) continue;
@@ -164,7 +166,7 @@ $('#legends').addEventListener('click', e => {
   const ind = S.inds.find(x => x.id === row.dataset.ind); if (!ind) return;
   if (b.dataset.a === 'eye') { ind.hidden = !ind.hidden; buildIndicators(); }
   if (b.dataset.a === 'set') indicatorSettings(ind);
-  if (b.dataset.a === 'rm') { S.inds = S.inds.filter(x => x !== ind); buildIndicators(); }
+  if (b.dataset.a === 'rm') { if (D.lockInd) { toast('Indicators are locked', 'e'); return; } S.inds = S.inds.filter(x => x !== ind); buildIndicators(); }
 });
 $('#legends').addEventListener('dblclick', e => { const row = e.target.closest('[data-ind]'); if (row) indicatorSettings(S.inds.find(x => x.id === row.dataset.ind)); });
 
@@ -407,9 +409,12 @@ function startTickers() {
 
 // ------------------------------------------------------------------ keyboard
 $('#helpBtn').onclick = () => openModal('Keyboard shortcuts', `<div class="keys">${[
-  ['Type any letter', 'Symbol search'], ['Type a number (e.g. 15, 1D)', 'Change interval'], ['Alt+T', 'Trend line'], ['Alt+H', 'Horizontal line'], ['Alt+J', 'Horizontal ray'], ['Alt+V', 'Vertical line'], ['Alt+C', 'Cross line'], ['Alt+F', 'Fib retracement'], ['Alt+Shift+R', 'Rectangle'],
-  ['Shift + click', 'Quick measure'], ['Double-click / Enter', 'Finish a path or polyline'], ['Ctrl + drag a drawing', 'Clone it'], ['Double-click a drawing', 'Settings'], ['Right-click', 'Menu'], ['Del / Backspace', 'Remove selected drawing'], ['Ctrl+C / Ctrl+V', 'Copy / paste drawing'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-  ['Alt+A', 'Add alert'], ['Alt+R', 'Reset chart view'], ['Shift+F', 'Fullscreen'], ['Esc', 'Cancel / deselect']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('')}</div>`);
+  ['Type any letter / Ctrl+K', 'Symbol search'], ['Type a number (e.g. 15, 1D)', 'Change interval'], ['/', 'Indicators'],
+  ['Alt+T', 'Trendline'], ['Alt+H', 'Horizontal line'], ['Alt+J', 'Horizontal ray'], ['Alt+V', 'Vertical line'], ['Alt+C', 'Crossline'], ['Alt+F', 'Fib retracement'], ['Alt+Shift+R', 'Rectangle'],
+  ['Shift + click', 'Quick measure'], ['Double-click / Enter', 'Finish a path or polyline'], ['Double-click a drawing', 'Settings'], ['Right-click', 'Menu'],
+  ['Click / Ctrl + click', 'Select / add to selection'], ['Ctrl+A', 'Select all drawings'], ['Del / Backspace', 'Remove selected drawings'], ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste drawings'], ['Ctrl + drag a drawing', 'Clone it'], ['Ctrl+D', 'Clone selected drawing'], ['Arrow keys (drawing selected)', 'Move drawing'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['← / →', 'Scroll chart'], ['↑ / ↓, Ctrl+↑ / Ctrl+↓', 'Zoom in / out'], ['Home / End', 'Latest / first bar'],
+  ['Alt+R', 'Reset chart'], ['Alt+L', 'Log scale'], ['Alt+P', 'Percent scale'], ['Alt+I', 'Invert scale'], ['Alt+G', 'Go to date'], ['Alt+A', 'Add alert'], ['Alt+W', 'Add to watchlist'], ['Alt+S', 'Snapshot'], ['Shift+F', 'Fullscreen'], ['Esc', 'Cancel / deselect']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('')}</div>`);
 let tfType = '';
 function tfPrompt(ch) {
   tfType += ch.toUpperCase(); const m = $('#menu'); m.className = 'menu'; m.innerHTML = `<div class="mh">Change interval</div><div style="font-size:22px;padding:4px 14px 10px;font-weight:600">${esc(tfType)}</div>`;
@@ -420,34 +425,64 @@ function tfApply() {
   const map = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1h', '1H': '1h', '120': '2h', '2H': '2h', '240': '4h', '4H': '4h', 'D': '1d', '1D': '1d', 'W': '1w', '1W': '1w' };
   if (map[v]) loadSymbol(S.symbol, map[v]); else if (v) toast('Interval ' + v + ' is not available', 'e');
 }
+// keyboard shortcuts — same keys as TradingView
+function scrollBars(n) { const r = ts.getVisibleLogicalRange(); if (r) ts.setVisibleLogicalRange({ from: r.from + n, to: r.to + n }); }
+function zoomBars(f) { const r = ts.getVisibleLogicalRange(); if (!r) return; const w = r.to - r.from, nw = Math.max(10, Math.min(5000, w * f)); ts.setVisibleLogicalRange({ from: r.to - nw, to: r.to }); }
+function nudgeSelected(dx, dy) {
+  const sel = selected().filter(d => !d.locked && !(EXT[d.type] && EXT[d.type].screen)); if (!sel.length || D.lockAll) return false;
+  pushUndo(); const step = dy ? (y2p(0) - y2p(1)) * dy * -1 : 0;
+  sel.forEach(d => d.pts = d.pts.map(p => ({ t: dx ? l2t(Math.round(t2l(p.t)) + dx) : p.t, p: p.p + step }))); saveDrawings(); draw(); return true;
+}
 document.addEventListener('keydown', e => {
-  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName), modalOpen = !$('#modal').classList.contains('hidden');
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable, modalOpen = !$('#modal').classList.contains('hidden');
   if (e.key === 'Escape') {
     if (tfType) { tfType = ''; closeMenu(); return; }
     if (!$('#menu').classList.contains('hidden')) { closeMenu(); return; }
     if (modalOpen) { $('#mClose').click(); return; }
-    D.creating = null; D.measure = null; D.zoomBox = null; D.sel = null; showDtb(); setTool(D.cursor); draw(); renderTree(); return;
+    D.creating = null; D.measure = null; D.zoomBox = null; D.sel = null; D.multi = []; showDtb(); setTool(D.cursor); chart.applyOptions({ handleScroll: true, handleScale: true }); draw(); renderTree(); return;
   }
   if (typing || modalOpen) return;
   if (D.creating && D.creating.n === -1 && e.key === 'Enter') { e.preventDefault(); finishVarTool(); return; }
   if (tfType) { if (e.key === 'Enter') { e.preventDefault(); tfApply(); return; } if (/^[0-9a-zA-Z]$/.test(e.key)) { e.preventDefault(); tfPrompt(e.key); return; } if (e.key === 'Backspace') { tfType = tfType.slice(0, -1); tfType ? tfPrompt('') : closeMenu(); return; } }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && D.sel) { e.preventDefault(); removeDrawing(D.sel); return; }
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+  // Delete / Backspace: remove the selected drawing(s)
+  if ((e.key === 'Delete' || e.key === 'Backspace') && D.sel) { e.preventDefault(); removeSelected(); return; }
+  if (ctrl && k === 'a') { e.preventDefault(); selectAll(); return; }
   if (ctrl && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && k === 'y') { e.preventDefault(); redo(); return; }
-  if (ctrl && k === 'c' && D.sel) { D.clip = JSON.parse(JSON.stringify(D.sel)); toast('Drawing copied'); return; }
+  if (ctrl && k === 'c') { if (copySelected()) e.preventDefault(); return; }
+  if (ctrl && k === 'x') { if (copySelected()) { e.preventDefault(); removeSelected(); } return; }
   if (ctrl && k === 'v' && D.clip) { e.preventDefault(); pasteDrawing(); return; }
+  if (ctrl && k === 'd' && D.sel) { e.preventDefault(); cloneDrawing(D.sel); draw(); return; }
+  if (ctrl && k === 'k') { e.preventDefault(); symbolSearch(''); return; }
+  if (ctrl && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); zoomBars(e.key === 'ArrowUp' ? 0.8 : 1.25); return; }
+  if (ctrl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); scrollBars(e.key === 'ArrowLeft' ? -20 : 20); return; }
+  if (e.key.startsWith('Arrow') && !e.altKey && !ctrl) {
+    e.preventDefault();
+    const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, dy = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+    if (D.sel && nudgeSelected(dx, dy)) return;            // move selected drawings like TradingView
+    if (dx) scrollBars(dx * (e.shiftKey ? 10 : 1)); else zoomBars(dy > 0 ? 0.9 : 1.1); return;
+  }
+  if (e.key === 'Home' && !ctrl) { e.preventDefault(); const n = S.bars.length, r = ts.getVisibleLogicalRange(); if (r && n) { const w = r.to - r.from; ts.setVisibleLogicalRange({ from: n - w + 5, to: n + 5 }); } return; }
+  if (e.key === 'End' && !ctrl) { e.preventDefault(); const r = ts.getVisibleLogicalRange(); if (r) { const w = r.to - r.from; ts.setVisibleLogicalRange({ from: 0, to: w }); } return; }
   if (e.altKey) {
     const code = e.code.replace('Key', '').toLowerCase();
     const map = { t: 'trend', h: 'hline', j: 'hray', v: 'vline', c: 'crossl', f: 'fib' };
     if (code === 'r' && e.shiftKey) { e.preventDefault(); setTool('rect'); return; }
     if (code === 'r') { e.preventDefault(); resetView(); return; }
     if (code === 'a') { e.preventDefault(); $('#alertBtn').click(); return; }
+    if (code === 'l') { e.preventDefault(); $('#logBtn').click(); return; }
+    if (code === 'p') { e.preventDefault(); $('#pctBtn').click(); return; }
+    if (code === 'i') { e.preventDefault(); const inv = !chart.priceScale('right').options().invertScale; chart.priceScale('right').applyOptions({ invertScale: inv }); toast(inv ? 'Scale inverted' : 'Scale normal'); draw(); return; }
+    if (code === 'g') { e.preventDefault(); $('#gotoBtn') && $('#gotoBtn').click(); return; }
+    if (code === 's') { e.preventDefault(); $('#shotBtn').click(); return; }
+    if (code === 'w') { e.preventDefault(); if (!S.wl.includes(S.symbol)) { S.wl.push(S.symbol); saveWl(); renderWatchlist(); toast(disp(S.symbol) + ' added to watchlist', 's'); } return; }
     if (map[code]) { e.preventDefault(); setTool(map[code]); } return;
   }
   if (e.shiftKey && k === 'f' && !ctrl) { e.preventDefault(); toggleFs(); return; }
+  if (e.key === '/' && !ctrl) { e.preventDefault(); $('#indBtn') && $('#indBtn').click(); return; }
   if (ctrl) return;
-  if (/^[0-9]$/.test(e.key)) { e.preventDefault(); tfPrompt(e.key); return; }
+  if (/^[0-9]$/.test(e.key) || e.key === ',') { e.preventDefault(); tfPrompt(e.key === ',' ? '' : e.key); return; }
   if (/^[a-zA-Z]$/.test(e.key)) { e.preventDefault(); symbolSearch(e.key); }
 });
 window.addEventListener('resize', () => { draw(); placeLegends(); });

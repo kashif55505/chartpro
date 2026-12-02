@@ -30,8 +30,10 @@ const S = {
   prices: {}, changes: {}, chg: {}, info: {}, meta: {},
   loadingMore: false, noMore: false, unsub: null,
 };
-const CFG_DEFAULT = { up: '#089981', dn: '#f23645', bg: '#0f0f0f', grid: true, gridColor: '#1c1f26', vol: true, countdown: true, watermark: false, legendVals: true };
+const CFG_DEFAULT = { up: '#089981', dn: '#f23645', bg: '#0f0f0f', grid: true, gridColor: '#1c1f26', vol: false, countdown: true, watermark: false, legendVals: true };
 S.cfg = Object.assign({}, CFG_DEFAULT, store.get('cfg', {}));
+// 1.5.0: start with a clean chart — no volume and no indicators until the user adds them (then remembered)
+if (!store.get('clean150', false)) { S.cfg.vol = false; store.set('cfg', S.cfg); store.set('inds3', []); store.set('clean150', true); }
 const src = s => s.split(':')[0];
 const tick = s => s.slice(s.indexOf(':') + 1);
 async function xfetch(url, opts) { return fetch(url, opts); }

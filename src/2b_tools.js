@@ -338,4 +338,75 @@ def('pnote', { icon: '<path d="M4 22L16 10"/><rect x="15" y="5" width="10" heigh
   geo(d, P, g) { g.segs.push(L(...P[0], ...P[1])); ctx.font = font(12); const w = ctx.measureText(fmt(d.pts[0].p)).width + 14; g.cb = [P[1][0] - w / 2, P[1][1] - 22, w, 20]; g.boxes.push(g.cb); },
   draw(d, g, P) { stroke(d.color, d.width, d.dash); line(L(...P[0], ...P[1])); ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 3, 0, 7); ctx.fill(); const [bx, by, w, h] = g.cb; ctx.beginPath(); ctx.roundRect(bx, by, w, h, 4); ctx.fill(); txt(fmt(d.pts[0].p), bx + w / 2, by + h / 2, '#fff', 'center', 'middle', 12); },
 });
+
+// ======================= added to match TradingView's menus =======================
+// Ghost feed: draw a path, get made-up candles that follow it
+def('ghost', { icon: '<path d="M6 8v12M10 11v10M14 6v10M18 9v8M22 5v9" stroke-dasharray="2 1.5"/><path d="M4 20l6-6 4 2 10-10"/>',
+  init: d => { d.color = '#787b86'; d.seed = Math.floor(Math.random() * 1e6); },
+  geo(d, P, g) {
+    g.segs.push(...segsOf(P)); g.cs = []; const pts = d.pts; let rnd = d.seed || 1; const R = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+    for (let i = 1; i < pts.length; i++) {
+      const la = Math.round(t2l(pts[i - 1].t)), lb = Math.round(t2l(pts[i].t)); if (lb <= la) continue;
+      const pa = pts[i - 1].p, pb = pts[i].p, n = lb - la, amp = Math.abs(pb - pa) / n || Math.abs(pa) * 0.0005;
+      for (let k = 0; k < n; k++) {
+        const o = pa + (pb - pa) * k / n + (R() - .5) * amp * .6, c = pa + (pb - pa) * (k + 1) / n + (R() - .5) * amp * .6;
+        const hi = Math.max(o, c) + R() * amp * .8, lo = Math.min(o, c) - R() * amp * .8, x = lx(la + k + 1);
+        if (x != null) g.cs.push({ x, o: p2y(o), c: p2y(c), h: p2y(hi), l: p2y(lo), up: c >= o });
+      }
+    }
+    const l0 = t2l(pts[0].t); g.w = Math.max(1, ((lx(l0 + 1) || 0) - (lx(l0) || 0)) * 0.7);
+  },
+  draw(d, g, P) {
+    const up = (S.cfg && S.cfg.up) || '#089981', dn = (S.cfg && S.cfg.dn) || '#f23645';
+    for (const c of g.cs) { const col = withAlpha(c.up ? up : dn, .55); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1; ctx.setLineDash([]); line(L(c.x, c.h, c.x, c.l)); ctx.fillRect(c.x - g.w / 2, Math.min(c.o, c.c), g.w, Math.max(1, Math.abs(c.c - c.o))); }
+    if (D.sel === d || D.creating) { stroke(d.color, 1, 1); path(P); ctx.stroke(); }
+  },
+});
+// Anchored volume profile: from the anchor bar to the latest bar
+def('avp', { icon: '<path d="M5 4v20M5 7h8M5 11h14M5 15h10M5 19h6"/><circle cx="5" cy="24" r="2" fill="currentColor"/>',
+  init: d => { d.rows = 24; },
+  geo(d, P, g) { const B = bars(); if (!B.length) return; const d2 = { ...d, pts: [d.pts[0], { t: B[B.length - 1].time, p: d.pts[0].p }] }; EXT.frvp.geo(d2, P, g); g.handles = [g.handles[0]]; },
+  draw(d, g) { if (g.vp) EXT.frvp.draw(d, g); },
+  handle(d, h, pt) { d.pts[0] = { t: pt.t, p: pt.p }; },
+});
+// Table: rows separated by ";" or new lines, cells by "|"
+def('table', { icon: '<rect x="4" y="6" width="20" height="16" rx="1"/><path d="M4 11.5h20M4 17h20M11 6v16M17.5 6v16"/>',
+  init: d => { d.text = ''; d.color = '#d1d4dc'; d.fill = 'rgba(19,23,34,0.85)'; d.size = 13; },
+  geo(d, P, g) {
+    const rows = String(d.text || 'Cell | Cell ; Cell | Cell').split(/\n|;/).map(r => r.split('|').map(c => c.trim()));
+    const nc = Math.max(...rows.map(r => r.length)); ctx.font = font(d.size || 13);
+    const cw = Array(nc).fill(40); rows.forEach(r => r.forEach((c, i) => cw[i] = Math.max(cw[i], ctx.measureText(c).width + 16)));
+    const rh = (d.size || 13) + 12, [x, y] = P[0], W = cw.reduce((a, b) => a + b, 0);
+    g.tbl = { rows, cw, rh, x, y }; g.cb = [x, y, W, rh * rows.length]; g.boxes.push(g.cb); g.handles = [P[0]];
+  },
+  draw(d, g) {
+    const { rows, cw, rh, x, y } = g.tbl, [, , W, H] = g.cb;
+    ctx.fillStyle = d.fill || 'rgba(19,23,34,.85)'; ctx.fillRect(x, y, W, H); stroke('#5d606b', 1, 0); ctx.strokeRect(x + .5, y + .5, W, H);
+    let cx = x; cw.forEach((w, i) => { if (i) line(L(cx, y, cx, y + H)); cx += w; }); rows.forEach((r, i) => { if (i) line(L(x, y + i * rh, x + W, y + i * rh)); });
+    ctx.font = font(d.size || 13, d.bold, d.italic); ctx.fillStyle = d.color || '#d1d4dc'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    rows.forEach((r, ri) => { let xx = x; r.forEach((c, ci) => { ctx.fillText(c, xx + 8, y + ri * rh + rh / 2); xx += cw[ci]; }); });
+    if (D.sel === d) { stroke('#2962ff', 1, 1); ctx.strokeRect(x - 2, y - 2, W + 4, H + 4); }
+  },
+});
+// Image: pick a picture from the computer and place it between two points
+const IMG_CACHE = {};
+function pickImage(d) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => { const f = inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, 800 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    d.img = c.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', .85); delete IMG_CACHE[d.id]; saveDrawings(); draw(); }; im.src = r.result; }; r.readAsDataURL(f); };
+  inp.click();
+}
+window.pickImage = pickImage;
+def('image', { icon: '<rect x="4" y="6" width="20" height="16" rx="2"/><circle cx="10" cy="11" r="2"/><path d="M4 20l6-5 4 3 4-4 6 6"/>',
+  init: d => { d.color = '#2962ff'; },
+  finish: d => setTimeout(() => pickImage(d), 50),
+  geo(d, P, g) { const [a, b] = P; if (!b) return; g.r = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]; g.boxes.push(g.r); },
+  draw(d, g) {
+    if (!g.r) return; const [x, y, w, h] = g.r;
+    if (d.img) { let im = IMG_CACHE[d.id]; if (!im || im.src !== d.img) { im = IMG_CACHE[d.id] = new Image(); im.onload = () => draw(); im.src = d.img; } if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y, w, h); }
+    else { ctx.fillStyle = 'rgba(41,98,255,.08)'; ctx.fillRect(x, y, w, h); stroke(d.color, 1, 1); ctx.strokeRect(x, y, w, h); txt('Double-click to choose an image', x + w / 2, y + h / 2, '#787b86', 'center'); }
+    if (D.sel === d) { stroke('#2962ff', 1, 1); ctx.strokeRect(x, y, w, h); }
+  },
+});
 }

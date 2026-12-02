@@ -20,7 +20,7 @@ const IND_DEFS = {
   ATR: { name: 'Average True Range', short: 'ATR', pane: 1, p: { length: 14 }, plots: [['ATR', '#b71c1c']] },
   OBV: { name: 'On Balance Volume', short: 'OBV', pane: 1, p: {}, plots: [['OBV', '#2962ff']], dec: 0 },
 };
-S.inds = store.get('inds2', [{ id: uid(), type: 'EMA', p: { length: 180, source: 'close' } }]);
+S.inds = store.get('inds3', []);
 
 const pick = (b, s) => s === 'open' ? b.open : s === 'high' ? b.high : s === 'low' ? b.low : s === 'hl2' ? (b.high + b.low) / 2 : s === 'hlc3' ? (b.high + b.low + b.close) / 3 : s === 'ohlc4' ? (b.open + b.high + b.low + b.close) / 4 : b.close;
 function sma(a, n) { const o = Array(a.length).fill(null); let s = 0, c = 0, q = []; for (let i = 0; i < a.length; i++) { const v = a[i]; if (v == null) continue; q.push(v); s += v; if (q.length > n) s -= q.shift(); if (q.length === n) o[i] = s / n; } return o; }
@@ -139,7 +139,7 @@ function buildIndicators() {
     indSeries[ind.id] = Object.assign(indSeries[ind.id] || {}, { list, pane: pi, data });
   }
   chart.panes().forEach((p, i) => { try { p.setStretchFactor(i ? 0.3 : 1); } catch (e) {} });
-  store.set('inds2', S.inds);
+  store.set('inds3', S.inds);
   if (typeof renderLegends === 'function') { renderLegends(); requestAnimationFrame(() => { sizeOverlay(); draw(); renderLegends(); }); }
   if (typeof renderTree === 'function') renderTree();
 }

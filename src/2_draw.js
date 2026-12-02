@@ -33,21 +33,29 @@ const ICON = {
 // [id, name, points, shortcut]
 const TOOL_GROUPS = [
   { id: 'g_cursor', tools: [['cross', 'Cross'], ['dot', 'Dot'], ['arrowc', 'Arrow'], ['eraser', 'Eraser']] },
-  { id: 'g_lines', tools: [['trend', 'Trend line', 2, 'Alt+T'], ['ray', 'Ray', 2], ['info', 'Info line', 2], ['ext', 'Extended line', 2], ['angle', 'Trend angle', 2], ['hline', 'Horizontal line', 1, 'Alt+H'], ['hray', 'Horizontal ray', 1, 'Alt+J'], ['vline', 'Vertical line', 1, 'Alt+V'], ['crossl', 'Cross line', 1, 'Alt+C'], ['channel', 'Parallel channel', 3]] },
-  { id: 'g_fib', tools: [['fib', 'Fib retracement', 2, 'Alt+F'], ['fibext', 'Trend-based fib extension', 3]] },
-  { id: 'g_pat', tools: [['xabcd', 'XABCD pattern', 5], ['abcd', 'ABCD pattern', 4], ['ew5', 'Elliott impulse wave (12345)', 6], ['ew3', 'Elliott correction wave (ABC)', 4]] },
-  { id: 'g_proj', tools: [['long', 'Long position', 1], ['short', 'Short position', 1], ['prange', 'Price range', 2], ['drange', 'Date range', 2], ['dprange', 'Date and price range', 2]] },
-  { id: 'g_shape', tools: [['brush', 'Brush', 0], ['hl', 'Highlighter', 0], ['rect', 'Rectangle', 2, 'Alt+Shift+R'], ['circle', 'Circle', 2], ['tri3', 'Triangle', 3], ['arrow', 'Arrow', 2]] },
-  { id: 'g_text', tools: [['text', 'Text', 1], ['callout', 'Callout', 2], ['plabel', 'Price label', 1], ['arrowup', 'Arrow mark up', 1], ['arrowdn', 'Arrow mark down', 1], ['flag', 'Flag mark', 1]] },
+  { id: 'g_lines', tools: [['trend', 'Trend line', 2, 'Alt+T'], ['ray', 'Ray', 2], ['info', 'Info line', 2], ['ext', 'Extended line', 2], ['angle', 'Trend angle', 2], ['hline', 'Horizontal line', 1, 'Alt+H'], ['hray', 'Horizontal ray', 1, 'Alt+J'], ['vline', 'Vertical line', 1, 'Alt+V'], ['crossl', 'Cross line', 1, 'Alt+C'],
+    ['channel', 'Parallel channel', 3], ['regr', 'Regression trend', 2], ['flat', 'Flat top/bottom', 3], ['disjoint', 'Disjoint channel', 3], ['pitchfork', 'Pitchfork', 3], ['schiff', 'Schiff pitchfork', 3], ['mschiff', 'Modified Schiff pitchfork', 3], ['ipitch', 'Inside pitchfork', 3]] },
+  { id: 'g_fib', tools: [['fib', 'Fib retracement', 2, 'Alt+F'], ['fibext', 'Trend-based fib extension', 3], ['fibchan', 'Fib channel', 3], ['fibtime', 'Fib time zone', 2], ['fibfan', 'Fib speed resistance fan', 2], ['fibtbt', 'Trend-based fib time', 3],
+    ['fibcirc', 'Fib circles', 2], ['fibspiral', 'Fib spiral', 2], ['fibarcs', 'Fib speed resistance arcs', 2], ['fibwedge', 'Fib wedge', 3], ['pitchfan', 'Pitchfan', 3], ['gannbox', 'Gann box', 2], ['gannsqf', 'Gann square fixed', 2], ['gannsq', 'Gann square', 2], ['gannfan', 'Gann fan', 2]] },
+  { id: 'g_pat', tools: [['xabcd', 'XABCD pattern', 5], ['cypher', 'Cypher pattern', 5], ['hs', 'Head and shoulders', 7], ['abcd', 'ABCD pattern', 4], ['tripat', 'Triangle pattern', 4], ['threedrv', 'Three drives pattern', 7],
+    ['ew5', 'Elliott impulse wave (12345)', 6], ['ew3', 'Elliott correction wave (ABC)', 4], ['ewtri', 'Elliott triangle wave (ABCDE)', 6], ['ewwxy', 'Elliott double combo wave (WXY)', 4], ['ewwxyxz', 'Elliott triple combo wave (WXYXZ)', 6],
+    ['cyclic', 'Cyclic lines', 2], ['timecyc', 'Time cycles', 2], ['sine', 'Sine line', 2]] },
+  { id: 'g_proj', tools: [['long', 'Long position', 1], ['short', 'Short position', 1], ['forecast', 'Forecast', 2], ['drange', 'Date range', 2], ['prange', 'Price range', 2], ['dprange', 'Date and price range', 2],
+    ['barspat', 'Bars pattern', 2], ['projection', 'Projection', 3], ['avwap', 'Anchored VWAP', 1], ['frvp', 'Fixed range volume profile', 2]] },
+  { id: 'g_shape', tools: [['brush', 'Brush', 0], ['hl', 'Highlighter', 0], ['arrowmk', 'Arrow marker', 2], ['arrow', 'Arrow', 2], ['arrowup', 'Arrow mark up', 1], ['arrowdn', 'Arrow mark down', 1],
+    ['rect', 'Rectangle', 2, 'Alt+Shift+R'], ['rotrect', 'Rotated rectangle', 3], ['path', 'Path', -1], ['circle', 'Circle', 2], ['ellipse', 'Ellipse', 2], ['polyline', 'Polyline', -1], ['tri3', 'Triangle', 3], ['arc', 'Arc', 3], ['curve', 'Curve', 3], ['dcurve', 'Double curve', 4]] },
+  { id: 'g_text', tools: [['text', 'Text', 1], ['atext', 'Anchored text', 1], ['note', 'Note', 1], ['pnote', 'Price note', 2], ['pin', 'Pin', 1], ['callout', 'Callout', 2], ['comment', 'Comment', 1], ['plabel', 'Price label', 1], ['signpost', 'Signpost', 1], ['flag', 'Flag mark', 1], ['anote', 'Anchored note', 1]] },
   { id: 'g_emoji', tools: [['emoji', 'Icons & emoji', 1]] },
 ];
+const EXT = {}; // extra tools registered in 2b_tools.js
+const TEXT_EDIT = new Set(['text', 'callout', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin']);
 const TOOL = {}; TOOL_GROUPS.forEach(g => g.tools.forEach(([id, name, n, key]) => TOOL[id] = { id, name, n, key, g: g.id }));
 const EMOJIS = ['🚀', '📈', '📉', '🔥', '⭐', '✅', '❌', '⚠️', '💰', '🎯', '👀', '🐂', '🐻', '💎', '⏰', '📌', '🙂', '😎', '😱', '🤔', '👍', '👎', '❤️', '⚡'];
 const FIB_LEVELS = () => [[0, '#787b86'], [0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#9c27b0', 0], [4.236, '#e91e63', 0]].map(([v, c, on]) => ({ v, c, on: on !== 0 }));
 const FIBEXT_LEVELS = () => [[0, '#787b86'], [0.382, '#ff9800'], [0.618, '#089981'], [1, '#787b86'], [1.272, '#00bcd4'], [1.618, '#2962ff'], [2, '#f23645'], [2.618, '#9c27b0']].map(([v, c]) => ({ v, c, on: true }));
 const LINE_TYPES = ['trend', 'ray', 'info', 'ext', 'angle', 'hline', 'hray', 'vline', 'crossl', 'arrow'];
 const FILL_TYPES = ['rect', 'circle', 'tri3', 'channel', 'xabcd', 'callout', 'drange', 'prange', 'dprange'];
-const TEXT_TYPES = ['text', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'emoji'];
+const TEXT_TYPES = ['text', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'emoji', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'pnote'];
 
 const D = {
   tool: 'cross', cursor: store.get('cursor', 'cross'), list: [], sel: null, creating: null, drag: null, measure: null, zoomBox: null,
@@ -143,6 +151,7 @@ function newDrawing(type, pt) {
     d.pts = [{ ...pt }, { t: l2t(t2l(pt.t) + 25), p: pt.p + s * r * 2 }, { t: pt.t, p: pt.p - s * r }]; d.width = 1;
   }
   if (type === 'channel') d.off = 0;
+  if (EXT[type] && EXT[type].init) EXT[type].init(d, pt);
   return d;
 }
 const nPts = type => TOOL[type] ? TOOL[type].n : 2;
@@ -150,12 +159,21 @@ const isDrawTool = id => TOOL[id] && TOOL[id].n !== undefined;
 
 // ---------------------------------------------------------------- geometry per drawing (pixel space of pane 0)
 function geo(d) {
+  const E = EXT[d.type];
+  if (E) {
+    const P = E.screen ? [[d.ax * G.PW, d.ay * G.PH]] : d.pts.map(p => [t2x(p.t), p2y(p.p)]);
+    if (P.some(q => q[0] == null || q[1] == null)) return null;
+    const g = { segs: [], boxes: [], polys: [], handles: P.slice() };
+    g.raw = P;
+    try { E.geo(d, P, g); } catch (e) { return null; }
+    return g;
+  }
   const P = d.pts.map(p => [t2x(p.t), p2y(p.p)]);
   if (P.some(q => q[0] == null || q[1] == null)) {
     if (d.type === 'vline') { const x = t2x(d.pts[0].t); if (x == null) return null; return { segs: [[x, 0, x, G.taTop]], boxes: [], polys: [], handles: [[x, G.PH / 2]] }; }
     return null;
   }
-  const g = { segs: [], boxes: [], polys: [], handles: P.slice() };
+  const g = { segs: [], boxes: [], polys: [], handles: P.slice(), raw: P };
   const [a, b, c] = P;
   switch (d.type) {
     case 'trend': case 'ray': case 'ext': case 'info': case 'angle': case 'arrow': g.segs.push(extendSeg(a[0], a[1], b[0], b[1], d.extL, d.extR)); break;
@@ -167,7 +185,7 @@ function geo(d) {
     case 'drange': g.boxes.push([Math.min(a[0], b[0]), 0, Math.abs(b[0] - a[0]), G.PH]); g.handles = [[a[0], G.PH / 2], [b[0], G.PH / 2]]; break;
     case 'prange': g.boxes.push([0, Math.min(a[1], b[1]), G.PW, Math.abs(b[1] - a[1])]); g.handles = [[G.PW / 2 - 40, a[1]], [G.PW / 2 - 40, b[1]]]; break;
     case 'circle': { const r = Math.hypot(b[0] - a[0], b[1] - a[1]); g.circle = [a[0], a[1], r]; break; }
-    case 'tri3': g.polys.push(P); for (let i = 0; i < 3; i++) g.segs.push([...P[i], ...P[(i + 1) % 3]]); break;
+    case 'tri3': if (P.length < 3) { g.segs.push([...P[0], ...P[1]]); break; } g.polys.push(P); for (let i = 0; i < 3; i++) g.segs.push([...P[i], ...P[(i + 1) % 3]]); break;
     case 'channel': {
       const off = d.off || 0, a2 = [a[0], p2y(d.pts[0].p + off)], b2 = [b[0], p2y(d.pts[1].p + off)];
       g.segs.push(extendSeg(a[0], a[1], b[0], b[1], d.extL, d.extR), extendSeg(a2[0], a2[1], b2[0], b2[1], d.extL, d.extR)); g.polys.push([a, b, b2, a2]);
@@ -220,12 +238,12 @@ function line(s) { ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3
 function arrowHead(x1, y1, x2, y2, sz, col) { const an = Math.atan2(y2 - y1, x2 - x1); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - sz * Math.cos(an - .4), y2 - sz * Math.sin(an - .4)); ctx.lineTo(x2 - sz * Math.cos(an + .4), y2 - sz * Math.sin(an + .4)); ctx.closePath(); ctx.fill(); }
 function drawOne(d, ghost) {
   const g = geo(d); if (!g) return;
-  const c = d.color || '#2962ff', P = g.handles;
+  const c = d.color || '#2962ff', P = g.raw || g.handles;
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, G.PW, ['vline', 'crossl'].includes(d.type) ? G.taTop : G.PH); ctx.clip();
+  ctx.beginPath(); ctx.rect(0, 0, G.PW, ['vline', 'crossl'].includes(d.type) || (EXT[d.type] && EXT[d.type].full) ? G.taTop : G.PH); ctx.clip();
   ctx.strokeStyle = c; ctx.lineWidth = d.width || 1; ctx.setLineDash(DASH[d.dash || 0]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const fillPoly = (pts, col) => { if (!col) return; ctx.fillStyle = col; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); };
-  switch (d.type) {
+  if (EXT[d.type]) EXT[d.type].draw(d, g, g.raw || P, fillPoly); else switch (d.type) {
     case 'trend': case 'ray': case 'ext': case 'hray': case 'vline': case 'crossl': case 'hline': g.segs.forEach(line); break;
     case 'arrow': line(g.segs[0]); arrowHead(...g.segs[0], 8 + (d.width || 1) * 2, c); break;
     case 'info': case 'angle': {
@@ -236,7 +254,7 @@ function drawOne(d, ghost) {
     }
     case 'rect': { const [x, y, w, h] = g.boxes[0]; if (d.fill) { ctx.fillStyle = d.fill; ctx.fillRect(x, y, w, h); } ctx.strokeRect(x, y, w, h); break; }
     case 'circle': { const [x, y, r] = g.circle; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); if (d.fill) { ctx.fillStyle = d.fill; ctx.fill(); } ctx.stroke(); break; }
-    case 'tri3': fillPoly(g.polys[0], d.fill); g.segs.forEach(line); break;
+    case 'tri3': if (g.polys[0]) fillPoly(g.polys[0], d.fill); g.segs.forEach(line); break;
     case 'channel': { fillPoly(g.polys[0], d.fill); g.segs.forEach(line); ctx.setLineDash([4, 4]); ctx.lineWidth = 1; const [s1, s2] = g.segs; line([(s1[0] + s2[0]) / 2, (s1[1] + s2[1]) / 2, (s1[2] + s2[2]) / 2, (s1[3] + s2[3]) / 2]); break; }
     case 'fib': case 'fibext': {
       const L = g.levels;
@@ -286,11 +304,11 @@ function drawOne(d, ghost) {
   }
   ctx.restore();
   // handles (hollow circles like TradingView)
-  if ((D.sel === d || ghost) && !d.locked) for (const [hx, hy] of P) { ctx.beginPath(); ctx.arc(hx, hy, 5, 0, 7); ctx.fillStyle = S.cfg.bg; ctx.fill(); ctx.lineWidth = 1.5; ctx.setLineDash([]); ctx.strokeStyle = '#2962ff'; ctx.stroke(); }
+  if ((D.sel === d || ghost) && !d.locked) for (const [hx, hy] of g.handles) { ctx.beginPath(); ctx.arc(hx, hy, 5, 0, 7); ctx.fillStyle = S.cfg.bg; ctx.fill(); ctx.lineWidth = 1.5; ctx.setLineDash([]); ctx.strokeStyle = '#2962ff'; ctx.stroke(); }
 }
 // price / time axis highlights for the selected drawing (blue bands + labels)
 function axisMarks(d) {
-  if (!d || d.hidden) return;
+  if (!d || d.hidden || (EXT[d.type] && EXT[d.type].screen)) return;
   const pts = d.pts; if (!pts.length) return; const ys = [], xs = [];
   const priceOnly = ['hline', 'hray', 'plabel', 'prange'].includes(d.type), timeOnly = ['vline', 'drange'].includes(d.type);
   const pList = d.type === 'channel' ? [...pts.slice(0, 2).map(p => p.p), pts[0].p + (d.off || 0), pts[1].p + (d.off || 0)] : pts.map(p => p.p);
@@ -464,9 +482,9 @@ function colorMenu(x, y, cur, onPick, withAlpha = true) {
 function showDtb() {
   const t = $('#dtb'), d = D.sel;
   if (!d || D.hide) { t.classList.add('hidden'); return; }
-  const lineCol = !TEXT_TYPES.includes(d.type) || ['plabel', 'arrowup', 'arrowdn', 'flag'].includes(d.type);
-  const hasW = !['text', 'emoji', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'long', 'short'].includes(d.type);
-  const hasText = ['text', 'callout'].includes(d.type);
+  const lineCol = !TEXT_TYPES.includes(d.type) || ['plabel', 'arrowup', 'arrowdn', 'flag', 'signpost', 'pnote'].includes(d.type);
+  const hasW = !['text', 'emoji', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'long', 'short', 'atext', 'note', 'anote', 'comment', 'pin', 'signpost', 'barspat', 'frvp'].includes(d.type);
+  const hasText = TEXT_EDIT.has(d.type);
   t.innerHTML = `<button class="grip" title="Drag">${ICON.grip}</button>` +
     (lineCol ? `<button data-a="color" title="Line color"><span class="clr">${ICON.pencil}<i style="background:${d.color}"></i></span></button>` : '') +
     (d.fill && !['long', 'short'].includes(d.type) ? `<button data-a="fill" title="Background color"><span class="clr">${ICON.bucket}<i style="background:${d.fill}"></i></span></button>` : '') +
@@ -525,14 +543,14 @@ function resetView() { const n = S.bars.length; chart.priceScale('right').applyO
 // ---------------------------------------------------------------- settings dialog for one drawing (Style / Text / Coordinates)
 function swatch(id, col) { return `<button class="swb" data-sw="${id}" type="button"><i style="background:${col}"></i></button>`; }
 function drawingSettings(d) {
-  const tabs = ['Style']; if (['text', 'callout', 'arrowup', 'arrowdn', 'flag', 'emoji'].includes(d.type)) tabs.push('Text'); tabs.push('Coordinates');
+  const tabs = ['Style']; if (TEXT_EDIT.has(d.type) || ['arrowup', 'arrowdn', 'flag', 'emoji'].includes(d.type)) tabs.push('Text'); tabs.push('Coordinates');
   const orig = JSON.stringify(d);
   const root = openModal(TOOL[d.type] ? TOOL[d.type].name : 'Drawing', `<div class="tabs">${tabs.map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div><div id="dsBody"></div>`, 'wide', `<button class="btn g" id="dsCancel">Cancel</button><button class="btn" id="dsOk">Ok</button>`);
   let tab = 'Style';
   const body = () => {
     let h = '';
     if (tab === 'Style') {
-      if (!['text', 'emoji', 'callout'].includes(d.type)) h += `<div class="fr"><label>${['long', 'short'].includes(d.type) ? 'Lines' : 'Line'}</label><div class="ctl">${swatch('color', d.color)}<select data-k="width">${[1, 2, 3, 4].map(w => `<option value="${w}" ${d.width == w ? 'selected' : ''}>${w}px</option>`).join('')}${d.type === 'hl' ? `<option value="${d.width}" selected>${d.width}px</option>` : ''}</select><select data-k="dash">${['Solid', 'Dashed', 'Dotted'].map((n, i) => `<option value="${i}" ${(d.dash || 0) == i ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
+      if (!['text', 'emoji', 'callout', 'atext', 'note', 'anote', 'comment', 'pin'].includes(d.type)) h += `<div class="fr"><label>${['long', 'short'].includes(d.type) ? 'Lines' : 'Line'}</label><div class="ctl">${swatch('color', d.color)}<select data-k="width">${[1, 2, 3, 4].map(w => `<option value="${w}" ${d.width == w ? 'selected' : ''}>${w}px</option>`).join('')}${d.type === 'hl' ? `<option value="${d.width}" selected>${d.width}px</option>` : ''}</select><select data-k="dash">${['Solid', 'Dashed', 'Dotted'].map((n, i) => `<option value="${i}" ${(d.dash || 0) == i ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
       if (d.fill !== undefined && !['long', 'short'].includes(d.type)) h += `<div class="fr"><label>Background</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="fillOn" ${d.fill ? 'checked' : ''}></label>${swatch('fill', d.fill || 'rgba(41,98,255,0.15)')}</div></div>`;
       if (['trend', 'info', 'angle', 'channel', 'arrow'].includes(d.type) || d.type === 'ray' || d.type === 'ext') h += `<div class="fr"><label>Extend</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="extL" ${d.extL ? 'checked' : ''}>Left</label><label class="chk"><input type="checkbox" data-b="extR" ${d.extR ? 'checked' : ''}>Right</label></div></div>`;
       if (d.levels) {
@@ -576,10 +594,10 @@ function drawingSettings(d) {
 // ---------------------------------------------------------------- text editing in place
 function editText(d) {
   const inp = $('#textEdit'); const g = geo(d); if (!g) return;
-  const [x, y] = d.type === 'callout' ? [g.cb[0], g.cb[1]] : g.handles[0] || [t2x(d.pts[0].t), p2y(d.pts[0].p)];
+  const [x, y] = g.cb ? [g.cb[0], g.cb[1]] : g.handles[0] || [t2x(d.pts[0].t), p2y(d.pts[0].p)];
   inp.classList.remove('hidden'); inp.value = d.text || ''; inp.style.left = Math.min(x, G.PW - 250) + 'px'; inp.style.top = Math.max(4, y - 44) + 'px'; setTimeout(() => inp.focus(), 0);
   const done = ok => { inp.classList.add('hidden'); inp.onkeydown = inp.onblur = null; const v = inp.value.trim();
-    if (ok && (v || d.type !== 'text')) { pushUndo(); d.text = v || (d.type === 'callout' ? 'Text' : ''); if (!D.list.includes(d)) D.list.push(d); saveDrawings(); select(d); }
+    if (ok && (v || !['text', 'atext'].includes(d.type))) { pushUndo(); d.text = v || (['callout', 'comment', 'signpost'].includes(d.type) ? 'Text' : ''); if (!D.list.includes(d)) D.list.push(d); saveDrawings(); select(d); }
     else if (!D.list.includes(d)) { D.sel = null; showDtb(); } draw(); };
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
   inp.onblur = () => done(true);
@@ -605,12 +623,12 @@ function onDown(e) {
     const type = startMeasure ? 'dprange' : D.tool, n = startMeasure ? 2 : nPts(type);
     const d = newDrawing(type, pt);
     if (n === 0) { D.creating = { d, stage: 1, x, y, brush: true }; chart.applyOptions({ handleScroll: false, handleScale: false }); return; }
-    if (n <= 1) {
-      if (['text', 'callout'].includes(type)) { D.sel = d; editText(d); }
+    if (n <= 1 && n !== -1) {
+      if (TEXT_EDIT.has(type)) { D.sel = d; editText(d); }
       else { pushUndo(); D.list.push(d); saveDrawings(); select(d); if (['arrowup', 'arrowdn', 'flag'].includes(type)) {} }
       if (!D.stay) setTool(D.cursor); draw(); return;
     }
-    if (n > 1) d.pts.push({ ...pt });
+    if (n > 1 || n === -1) d.pts.push({ ...pt });
     D.creating = { d, stage: 1, x, y, n, measure: startMeasure }; chart.applyOptions({ handleScroll: false, handleScale: false }); draw(); return;
   }
   if (D.tool === 'eraser') { const h = hitAny(x, y); if (h) { e.stopPropagation(); e.preventDefault(); removeDrawing(h.d); } return; }
@@ -623,17 +641,28 @@ function onDown(e) {
     let d = h.d; if (D.sel !== d) select(d);
     if (d.locked || D.lockAll) return;
     if (e.ctrlKey && h.h < 0) d = cloneDrawing(d, 0); // Ctrl+drag clones like TradingView
-    D.drag = { d, h: h.h, start: ptAt(x, y, false), orig: JSON.parse(JSON.stringify(d)), moved: false, snap: JSON.stringify(D.list) };
+    D.drag = { d, h: h.h, start: ptAt(x, y, false), sx: x, sy: y, orig: JSON.parse(JSON.stringify(d)), moved: false, snap: JSON.stringify(D.list) };
     chart.applyOptions({ handleScroll: false, handleScale: false });
   } else if (D.sel) { D.sel = null; showDtb(); draw(); renderTree && renderTree(); }
 }
-function advance() {
+// path / polyline: finish on double-click, right-click or Enter
+function finishVarTool() {
+  const c = D.creating; if (!c) return; const d = c.d;
+  const px = d.pts.map(p => [t2x(p.t), p2y(p.p)]); const keep = [];
+  d.pts.forEach((p, i) => { if (!keep.length || Math.hypot(px[i][0] - px[keep[keep.length - 1]][0], px[i][1] - px[keep[keep.length - 1]][1]) > 4) keep.push(i); });
+  d.pts = keep.map(i => d.pts[i]);
+  if (d.pts.length < (d.type === 'polyline' ? 3 : 2)) { D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true }); draw(); return; }
+  advance(true);
+}
+function advance(finishVar) {
   const c = D.creating; if (!c) return;
+  if (c.n === -1 && !finishVar) { c.stage++; c.d.pts.push({ ...c.d.pts[c.stage - 1] }); draw(); return; }
   c.stage++;
-  if (c.stage >= c.n) {
+  if (finishVar || c.stage >= c.n) {
     const d = c.d; D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true });
     if (c.measure) { D.measure = d; draw(); return; }
-    if (d.type === 'callout') { D.sel = d; editText(d); }
+    if (EXT[d.type] && EXT[d.type].finish) EXT[d.type].finish(d);
+    if (TEXT_EDIT.has(d.type)) { D.sel = d; editText(d); }
     else { pushUndo(); D.list.push(d); saveDrawings(); select(d); }
     if (!D.stay) setTool(D.cursor);
   } else { c.d.pts.push({ ...c.d.pts[c.stage - 1] }); }
@@ -657,8 +686,10 @@ function onMove(e) {
     const { d, h, start, orig } = D.drag;
     const pt = ptAt(x, y, h >= 0 ? D.magnet : 0); if (pt.t == null) return;
     if (!D.drag.moved) { D.drag.moved = true; }
-    const dl = Math.round(t2l(pt.t) - t2l(start.t)), dp = pt.p - start.p;
-    if (h < 0) d.pts = orig.pts.map(p => ({ t: l2t(Math.round(t2l(p.t)) + dl), p: p.p + dp }));
+    const dl = Math.round(t2l(pt.t) - t2l(start.t)), dp = pt.p - start.p, E = EXT[d.type];
+    if (E && E.move && (h < 0 || E.screen)) E.move(d, orig, x - D.drag.sx, y - D.drag.sy);
+    else if (E && E.handle && h >= 0) E.handle(d, h, pt, orig);
+    else if (h < 0) d.pts = orig.pts.map(p => ({ t: l2t(Math.round(t2l(p.t)) + dl), p: p.p + dp }));
     else if (d.type === 'long' || d.type === 'short') { if (h === 0) { d.pts[0] = { t: pt.t, p: pt.p }; d.pts[2].t = pt.t; } else if (h === 1) d.pts[1].p = pt.p; else if (h === 2) d.pts[2].p = pt.p; else d.pts[1].t = pt.t; }
     else if (d.type === 'channel' && h === 2) d.off = orig.off + dp;
     else if ((d.type === 'rect' || d.type === 'dprange') && h >= 2) { if (h === 2) { d.pts[0].t = pt.t; d.pts[1].p = pt.p; } else { d.pts[1].t = pt.t; d.pts[0].p = pt.p; } }
@@ -670,7 +701,7 @@ function onMove(e) {
   }
   if (hoverRAF) return; hoverRAF = requestAnimationFrame(() => {
     hoverRAF = 0; geom(); if (!inPane0(x, y)) { area.style.cursor = ''; return; }
-    if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? 'move' : h.h === -2 ? 'ns-resize' : 'pointer') : (D.tool === 'arrowc' ? 'default' : D.tool === 'eraser' ? 'cell' : 'crosshair'); }
+    if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); const nh = h && h.d ? h.d : null; if (nh !== D.hover) { D.hover = nh; draw(); } area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? 'move' : h.h === -2 ? 'ns-resize' : 'pointer') : (D.tool === 'arrowc' ? 'default' : D.tool === 'eraser' ? 'cell' : 'crosshair'); }
   });
 }
 function onUp(e) {
@@ -694,12 +725,14 @@ window.addEventListener('touchmove', e => { if (D.drag || D.creating) onMove(e);
 window.addEventListener('mouseup', onUp);
 window.addEventListener('touchend', onUp);
 area.addEventListener('dblclick', e => {
-  if (e.target.closest(UI_SEL)) return; geom(); const [x, y] = local(e); const h = hitAny(x, y);
-  if (h) { e.stopPropagation(); e.preventDefault(); if (['text', 'callout'].includes(h.d.type)) editText(h.d); else drawingSettings(h.d); }
+  if (e.target.closest(UI_SEL)) return;
+  if (D.creating && D.creating.n === -1) { e.stopPropagation(); e.preventDefault(); finishVarTool(); return; }
+  geom(); const [x, y] = local(e); const h = hitAny(x, y);
+  if (h) { e.stopPropagation(); e.preventDefault(); if (TEXT_EDIT.has(h.d.type)) editText(h.d); else drawingSettings(h.d); }
 }, true);
 area.addEventListener('contextmenu', e => {
   if (e.target.closest(UI_SEL)) return; e.preventDefault();
-  if (D.creating) { D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true }); draw(); return; }
+  if (D.creating) { if (D.creating.n === -1) { finishVarTool(); return; } D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true }); draw(); return; }
   geom(); const [x, y] = local(e); const h = inPane0(x, y) ? hitAny(x, y) : null;
   if (h) { select(h.d); drawingMenu(h.d, e.clientX, e.clientY); } else chartMenu(e.clientX, e.clientY);
 });

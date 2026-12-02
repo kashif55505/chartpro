@@ -14,8 +14,15 @@ Sirf analysis ka software hai. Koi account jorna nahi padta.
 Chart par koi bhi letter type karein (jaise `gold`, `gc`, `oil`, `btc`) to symbol search khul jata hai.
 
 ## Drawing tools
-- **Left toolbar:** har button ke saath chhota teer (▸) hai. Us par click karne se us group ke saare tools khulte hain.
-  - Groups: lines, fib, patterns, long/short, shapes, text aur emoji.
+- **Left toolbar:** har button ke saath chhota teer (▸) hai. Us par click karne se us group ke saare tools khulte hain. TradingView ki tarah 80+ tools hain:
+  - **Lines (17):** trend, ray, info, extended, angle, horizontal/vertical/cross line, parallel channel, regression trend, flat top/bottom, disjoint channel, pitchfork (Andrews, Schiff, modified Schiff, inside)
+  - **Fib & Gann (15):** retracement, extension, channel, time zone, speed fan, trend-based time, circles, spiral, arcs, wedge, pitchfan, Gann box, Gann square (fixed), Gann fan
+  - **Patterns (14):** XABCD, Cypher, Head & shoulders, ABCD, triangle, three drives, Elliott waves (12345, ABC, ABCDE, WXY, WXYXZ), cyclic lines, time cycles, sine line
+  - **Forecasting (10):** long/short position, forecast, date/price range, bars pattern, projection, anchored VWAP, fixed range volume profile
+  - **Shapes (16):** brush, highlighter, arrows, rectangle, rotated rectangle, path, circle, ellipse, polyline, triangle, arc, curve, double curve
+  - **Text (11):** text, anchored text, note, price note, pin, callout, comment, price label, signpost, flag, anchored note
+  - **Emoji**
+  - Path aur Polyline: har click par point lagta hai, aur **double-click ya Enter** se khatam hota hai.
   - ☆ par click karne se tool **favorites bar** mein aa jata hai (chart ke neeche).
 - **Line select karein:** upar floating toolbar aata hai, jis mein ye sab hai:
   - ✏️ rang

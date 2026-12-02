@@ -408,7 +408,7 @@ function startTickers() {
 // ------------------------------------------------------------------ keyboard
 $('#helpBtn').onclick = () => openModal('Keyboard shortcuts', `<div class="keys">${[
   ['Type any letter', 'Symbol search'], ['Type a number (e.g. 15, 1D)', 'Change interval'], ['Alt+T', 'Trend line'], ['Alt+H', 'Horizontal line'], ['Alt+J', 'Horizontal ray'], ['Alt+V', 'Vertical line'], ['Alt+C', 'Cross line'], ['Alt+F', 'Fib retracement'], ['Alt+Shift+R', 'Rectangle'],
-  ['Shift + click', 'Quick measure'], ['Ctrl + drag a drawing', 'Clone it'], ['Double-click a drawing', 'Settings'], ['Right-click', 'Menu'], ['Del / Backspace', 'Remove selected drawing'], ['Ctrl+C / Ctrl+V', 'Copy / paste drawing'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+  ['Shift + click', 'Quick measure'], ['Double-click / Enter', 'Finish a path or polyline'], ['Ctrl + drag a drawing', 'Clone it'], ['Double-click a drawing', 'Settings'], ['Right-click', 'Menu'], ['Del / Backspace', 'Remove selected drawing'], ['Ctrl+C / Ctrl+V', 'Copy / paste drawing'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Alt+A', 'Add alert'], ['Alt+R', 'Reset chart view'], ['Shift+F', 'Fullscreen'], ['Esc', 'Cancel / deselect']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('')}</div>`);
 let tfType = '';
 function tfPrompt(ch) {
@@ -429,6 +429,7 @@ document.addEventListener('keydown', e => {
     D.creating = null; D.measure = null; D.zoomBox = null; D.sel = null; showDtb(); setTool(D.cursor); draw(); renderTree(); return;
   }
   if (typing || modalOpen) return;
+  if (D.creating && D.creating.n === -1 && e.key === 'Enter') { e.preventDefault(); finishVarTool(); return; }
   if (tfType) { if (e.key === 'Enter') { e.preventDefault(); tfApply(); return; } if (/^[0-9a-zA-Z]$/.test(e.key)) { e.preventDefault(); tfPrompt(e.key); return; } if (e.key === 'Backspace') { tfType = tfType.slice(0, -1); tfType ? tfPrompt('') : closeMenu(); return; } }
   if ((e.key === 'Delete' || e.key === 'Backspace') && D.sel) { e.preventDefault(); removeDrawing(D.sel); return; }
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;

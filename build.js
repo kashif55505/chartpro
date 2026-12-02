@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(path.join(R, f), 'utf8');
 
 const lib = read('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js');
 const css = read('src/style.css');
-const js = ['1_core.js', '1b_feeds.js', '2_draw.js', '3_app.js', '4_trade.js', '5_update.js'].map(f => read('src/' + f)).join('\n');
+const js = ['1_core.js', '1b_feeds.js', '1c_ind.js', '2_draw.js', '3_ui.js', '5_update.js'].map(f => read('src/' + f)).join('\n');
 const version = JSON.parse(read('package.json')).version;
 
 let out = read('src/template.html')

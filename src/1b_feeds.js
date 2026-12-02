@@ -1,17 +1,6 @@
-// ------------------------------------------------------------------ more data sources (same venues TradingView uses)
-// display name: OANDA "XAU_USD" -> XAUUSD, OKX "BTC-USDT-SWAP" -> BTCUSDT.P, Coinbase "BTC-USD" -> BTCUSD
-const disp = s => tick(s).replace(/-SWAP$/, '.P').replace(/[-_]/g, '');
-const SRC_LABEL = { BINANCE: 'Binance', BYBIT: 'Bybit', OKX: 'OKX', COINBASE: 'Coinbase', OANDA: 'OANDA', MT5: 'MT5' };
-
-// fetch public market data; if the browser blocks it (CORS), go through the local ChartPro server
-async function xfetch(url, opts) {
-  try { const r = await fetch(url, opts); return r; }
-  catch (e) {
-    if (!Bridge.up) throw new Error('Blocked by browser — run chartpro_server.py (see guide) and connect it in ⚙ Settings');
-    return fetch(Bridge.url + '/proxy?url=' + encodeURIComponent(url));
-  }
-}
+// ------------------------------------------------------------------ data sources (no account needed)
 async function getJSON(url) { const r = await xfetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+const SRC_LABEL = { BINANCE: 'Binance', BYBIT: 'Bybit', OKX: 'OKX', COINBASE: 'Coinbase', YH: 'Futures/FX' };
 
 // generic websocket with reconnect + keep-alive ping
 function wsConn(url, { onOpen, onMsg, onState, ping, pingMs = 20000 }) {
@@ -176,98 +165,106 @@ const Coinbase = withAgg({
   async tickers(list) { for (const s of list.slice(0, 15)) { try { const t = await getJSON(`${this.host}/products/${s}/stats`); setPx('COINBASE:' + s, +t.last, (+t.last / +t.open - 1) * 100, +t.high, +t.low, +t.volume * +t.last); } catch (e) {} } }
 }, { '3m': '1m', '30m': '15m', '2h': '1h', '4h': '1h', '1w': '1d' });
 
-// ---- OANDA (forex, gold XAU_USD, silver XAG_USD, oil, indices) — needs your free OANDA demo/live API token
-const OANDA_G = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '30m': 'M30', '1h': 'H1', '2h': 'H2', '4h': 'H4', '1d': 'D', '1w': 'W' };
-const Oanda = withAgg({
-  id: 'OANDA', cat: 'fx', symbols: [], ok: false, acct: null,
-  env: store.get('oaEnv', 'practice'), token: store.get('oaTok', ''),
-  host() { return this.env === 'live' ? 'https://api-fxtrade.oanda.com' : 'https://api-fxpractice.oanda.com'; },
-  async api(path, method = 'GET', body) {
-    const r = await fetch(this.host() + path, { method, headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json', 'Accept-Datetime-Format': 'UNIX' }, body: body ? JSON.stringify(body) : undefined });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.errorMessage || ('OANDA HTTP ' + r.status));
-    return j;
+
+// ---- Futures, forex and indices (Gold GC1!, Silver SI1!, Oil CL1! …) — free, ~10-15 min delayed like TradingView without a paid data plan
+const YH_LIST = [
+  // [yahoo ticker, TV-style symbol, description, exchange, category, decimals]
+  ['GC=F', 'GC1!', 'Gold Futures', 'COMEX', 'metals', 1], ['SI=F', 'SI1!', 'Silver Futures', 'COMEX', 'metals', 3], ['HG=F', 'HG1!', 'Copper Futures', 'COMEX', 'metals', 4],
+  ['PL=F', 'PL1!', 'Platinum Futures', 'NYMEX', 'metals', 1], ['PA=F', 'PA1!', 'Palladium Futures', 'NYMEX', 'metals', 1],
+  ['CL=F', 'CL1!', 'Crude Oil Futures (WTI)', 'NYMEX', 'energy', 2], ['BZ=F', 'BZ1!', 'Brent Crude Oil Futures', 'NYMEX', 'energy', 2], ['NG=F', 'NG1!', 'Natural Gas Futures', 'NYMEX', 'energy', 3],
+  ['RB=F', 'RB1!', 'RBOB Gasoline Futures', 'NYMEX', 'energy', 4], ['HO=F', 'HO1!', 'Heating Oil Futures', 'NYMEX', 'energy', 4],
+  ['ZC=F', 'ZC1!', 'Corn Futures', 'CBOT', 'agri', 2], ['ZW=F', 'ZW1!', 'Wheat Futures', 'CBOT', 'agri', 2], ['ZS=F', 'ZS1!', 'Soybean Futures', 'CBOT', 'agri', 2],
+  ['KC=F', 'KC1!', 'Coffee Futures', 'ICE', 'agri', 2], ['SB=F', 'SB1!', 'Sugar No. 11 Futures', 'ICE', 'agri', 2], ['CC=F', 'CC1!', 'Cocoa Futures', 'ICE', 'agri', 0], ['CT=F', 'CT1!', 'Cotton Futures', 'ICE', 'agri', 2],
+  ['ES=F', 'ES1!', 'E-mini S&P 500 Futures', 'CME', 'indices', 2], ['NQ=F', 'NQ1!', 'E-mini Nasdaq 100 Futures', 'CME', 'indices', 2], ['YM=F', 'YM1!', 'E-mini Dow Futures', 'CBOT', 'indices', 0],
+  ['^GSPC', 'SPX', 'S&P 500 Index', 'SP', 'indices', 2], ['^IXIC', 'IXIC', 'Nasdaq Composite', 'NASDAQ', 'indices', 2], ['^DJI', 'DJI', 'Dow Jones Industrial Average', 'DJ', 'indices', 2],
+  ['DX-Y.NYB', 'DXY', 'U.S. Dollar Index', 'ICE', 'indices', 3],
+  ['EURUSD=X', 'EURUSD', 'Euro / U.S. Dollar', 'FX', 'forex', 5], ['GBPUSD=X', 'GBPUSD', 'British Pound / U.S. Dollar', 'FX', 'forex', 5], ['USDJPY=X', 'USDJPY', 'U.S. Dollar / Japanese Yen', 'FX', 'forex', 3],
+  ['AUDUSD=X', 'AUDUSD', 'Australian Dollar / U.S. Dollar', 'FX', 'forex', 5], ['USDCAD=X', 'USDCAD', 'U.S. Dollar / Canadian Dollar', 'FX', 'forex', 5], ['USDCHF=X', 'USDCHF', 'U.S. Dollar / Swiss Franc', 'FX', 'forex', 5],
+  ['NZDUSD=X', 'NZDUSD', 'New Zealand Dollar / U.S. Dollar', 'FX', 'forex', 5], ['EURJPY=X', 'EURJPY', 'Euro / Japanese Yen', 'FX', 'forex', 3], ['GBPJPY=X', 'GBPJPY', 'British Pound / Japanese Yen', 'FX', 'forex', 3],
+  ['USDPKR=X', 'USDPKR', 'U.S. Dollar / Pakistani Rupee', 'FX', 'forex', 2], ['USDAED=X', 'USDAED', 'U.S. Dollar / UAE Dirham', 'FX', 'forex', 4],
+];
+const YH_IV = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '60m', '1d': '1d', '1w': '1wk' };
+const YH_SPAN = { '1m': 6 * 86400, '5m': 55 * 86400, '15m': 55 * 86400, '30m': 55 * 86400, '1h': 360 * 86400, '1d': 20 * 365 * 86400, '1w': 40 * 365 * 86400 };
+const YH_LIMIT = { '1m': 29 * 86400, '5m': 59 * 86400, '15m': 59 * 86400, '30m': 59 * 86400, '1h': 729 * 86400 }; // how far back Yahoo keeps intraday bars
+const Yahoo = withAgg({
+  id: 'YH', cat: 'mixed', hosts: ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'], hi: 0,
+  symbols: YH_LIST.map(([t, name, desc, ex, cat, digits]) => ({ t, name, desc, ex, cat, digits })),
+  async loadSymbols() { return this.symbols; },
+  async chartReq(sym, q) {
+    let err;
+    for (let k = 0; k < 2; k++) {
+      const h = this.hosts[(this.hi + k) % 2];
+      try { const j = await getJSON(`${h}/v8/finance/chart/${encodeURIComponent(sym)}?${q}&includePrePost=false&events=`); this.hi = (this.hi + k) % 2;
+        const r = j.chart && j.chart.result && j.chart.result[0]; if (!r) throw new Error((j.chart && j.chart.error && j.chart.error.description) || 'No data'); return r; }
+      catch (e) { err = e; }
+    }
+    throw err;
   },
-  async connect() {
-    if (!this.token) throw new Error('Paste your OANDA API token first');
-    const a = await this.api('/v3/accounts'); if (!a.accounts || !a.accounts.length) throw new Error('No OANDA account found for this token');
-    this.acct = a.accounts[0].id;
-    const ins = await this.api(`/v3/accounts/${this.acct}/instruments`);
-    const kind = { CURRENCY: 'Forex', METAL: 'Metal', CFD: 'CFD' };
-    this.symbols = ins.instruments.map(i => ({ t: i.name, name: i.name.replace('_', ''), type: i.type, desc: `${i.displayName} · ${kind[i.type] || i.type} · OANDA`, digits: i.displayPrecision, minUnits: +i.minimumTradeSize || 1 }))
-      .sort((x, y) => x.name.localeCompare(y.name));
-    this.ok = true; return this.symbols;
+  parse(r) {
+    const t = r.timestamp || [], q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {}, out = [];
+    for (let i = 0; i < t.length; i++) { if (q.open[i] == null || q.close[i] == null) continue; out.push({ time: t[i], open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume ? q.volume[i] || 0 : 0 }); }
+    return out;
   },
-  async loadSymbols() { return this.ok ? this.symbols : []; },
+  setMeta(sym, m) {
+    if (!m) return; const f = 'YH:' + sym, px = m.regularMarketPrice, prev = m.chartPreviousClose ?? m.previousClose;
+    if (px != null) { S.prices[f] = px; if (prev) { S.changes[f] = (px / prev - 1) * 100; S.chg[f] = px - prev; } }
+    S.info[f] = { hi: m.regularMarketDayHigh, lo: m.regularMarketDayLow, qv: null };
+    const tp = m.currentTradingPeriod && m.currentTradingPeriod.regular, now = Date.now() / 1000;
+    S.meta[f] = { open: tp ? now >= tp.start && now < tp.end : null, delayed: true, tz: m.exchangeTimezoneName };
+  },
   async rawKlines(sym, tf, end) {
-    if (!this.ok) throw new Error('Connect OANDA in ⚙ Settings');
-    const j = await this.api(`/v3/instruments/${sym}/candles?price=M&granularity=${OANDA_G[tf]}&count=1500${end ? '&to=' + end : ''}`);
-    return j.candles.map(c => ({ time: Math.floor(+c.time), open: +c.mid.o, high: +c.mid.h, low: +c.mid.l, close: +c.mid.c, volume: +c.volume }));
+    const now = Math.floor(Date.now() / 1000), to = end || now + 60, from = Math.max(to - YH_SPAN[tf], YH_LIMIT[tf] ? now - YH_LIMIT[tf] : 0);
+    if (from >= to) return [];
+    const r = await this.chartReq(sym, `interval=${YH_IV[tf]}&period1=${from}&period2=${to}`);
+    if (!end) this.setMeta(sym, r.meta);
+    const bars = this.parse(r); const seen = new Set();
+    return bars.filter(b => b.time < to && !seen.has(b.time) && seen.add(b.time)).sort((a, b) => a.time - b.time);
   },
   rawSub(sym, tf, onBar, onState) {
     let dead = false;
     const loop = async () => {
       if (dead) return;
-      try { const j = await this.api(`/v3/instruments/${sym}/candles?price=M&granularity=${OANDA_G[tf]}&count=2`); j.candles.forEach(c => onBar({ time: Math.floor(+c.time), open: +c.mid.o, high: +c.mid.h, low: +c.mid.l, close: +c.mid.c, volume: +c.volume })); onState(true, 'OANDA'); }
-      catch (e) { onState(false); }
-      setTimeout(loop, 1200);
+      try {
+        const r = await this.chartReq(sym, `interval=${YH_IV[tf]}&range=${tf === '1w' ? '1mo' : tf === '1d' ? '5d' : '1d'}`);
+        this.setMeta(sym, r.meta); this.parse(r).slice(-2).forEach(onBar); onState(true, 'delayed');
+      } catch (e) { onState(false); }
+      setTimeout(loop, 6000);
     };
-    loop(); return () => { dead = true; };
+    setTimeout(loop, 1500); return () => { dead = true; };
   },
   async tickers(list) {
-    if (!this.ok) return;
-    const want = [...new Set(list.concat(src(S.symbol) === 'OANDA' ? [tick(S.symbol)] : []))]; if (!want.length) return;
-    const j = await this.api(`/v3/accounts/${this.acct}/pricing?instruments=${want.join(',')}`);
-    if (Date.now() - (this.dayT || 0) > 60000) {
-      this.dayT = Date.now(); this.day = this.day || {};
-      await Promise.all(want.map(async i => { try { const d = await this.api(`/v3/instruments/${i}/candles?price=M&granularity=D&count=2`); const c = d.candles; if (c.length) this.day[i] = { prev: c.length > 1 ? +c[0].mid.c : +c[0].mid.o, hi: +c[c.length - 1].mid.h, lo: +c[c.length - 1].mid.l }; } catch (e) {} }));
-    }
-    for (const p of j.prices) {
-      const bid = +p.bids[0].price, ask = +p.asks[0].price, f = 'OANDA:' + p.instrument, px = (bid + ask) / 2, d = (this.day || {})[p.instrument];
-      S.prices[f] = px; if (f === S.symbol) S.bidask = { bid, ask };
-      if (d) { S.changes[f] = (px / d.prev - 1) * 100; S.info[f] = { hi: Math.max(d.hi, px), lo: Math.min(d.lo, px), qv: null }; }
-    }
+    await Promise.all(list.slice(0, 40).map(async s => { try { const r = await this.chartReq(s, 'interval=1d&range=5d'); this.setMeta(s, r.meta); } catch (e) {} }));
   }
-}, { '3m': '1m' });
+}, { '3m': '1m', '2h': '1h', '4h': '1h' });
 
-// ---- MT5 (XM etc.) through the local server
-const MT5Feed = {
-  id: 'MT5', cat: 'fx',
-  get symbols() { return Bridge.ok ? Bridge.symbols.map(x => ({ t: x.name, name: x.name, desc: (x.desc || x.path || '') + ' · MT5', digits: x.digits })) : []; },
-  async loadSymbols() { return this.symbols; },
-  klines: (s, tf, e) => Bridge.klines(s, tf, e), subscribe: (s, tf, b, st) => Bridge.subscribe(s, tf, b, st)
-};
 Binance.id = 'BINANCE'; Binance.cat = 'crypto';
-const FEEDS = { BINANCE: Binance, BYBIT: Bybit, OKX: OKX, COINBASE: Coinbase, OANDA: Oanda, MT5: MT5Feed };
+const FEEDS = { YH: Yahoo, BINANCE: Binance, BYBIT: Bybit, OKX: OKX, COINBASE: Coinbase };
 const symMeta = full => { const f = FEEDS[src(full)]; return f && f.symbols ? f.symbols.find(x => x.t === tick(full)) : null; };
-
-// poll prices for watchlist / alerts / positions on venues other than Binance (Binance streams everything)
-async function pollOtherTickers() {
-  const need = new Set([...S.wl, ...S.alerts.map(a => a.symbol), ...Paper.st.pos.map(p => p.symbol), ...Paper.st.ord.map(o => o.symbol), S.symbol]);
-  const by = {}; for (const s of need) { const k = src(s); if (k === 'BINANCE' || k === 'MT5' || !FEEDS[k]) continue; (by[k] = by[k] || []).push(tick(s)); }
-  if (Oanda.ok) by.OANDA = by.OANDA || [];
-  for (const k in by) { try { await FEEDS[k].tickers(by[k]); for (const t of by[k]) { const f = k + ':' + t; if (f !== S.symbol && S.prices[f] != null) priceTick(f, S.prices[f]); } } catch (e) {} }
-  updateWatchlist();
+const disp = s => { if (src(s) === 'YH') { const m = symMeta(s); return m ? m.name : tick(s); } return tick(s).replace(/-SWAP$/, '.P').replace(/[-_]/g, ''); };
+const exch = s => src(s) === 'YH' ? ((symMeta(s) || {}).ex || '') : SRC_LABEL[src(s)].toUpperCase();
+const CRYPTO_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', PEPE: 'Pepe', LINK: 'Chainlink', SUI: 'Sui', TRX: 'TRON', TON: 'Toncoin', AVAX: 'Avalanche', DOT: 'Polkadot', LTC: 'Litecoin', SHIB: 'Shiba Inu', BCH: 'Bitcoin Cash', NEAR: 'NEAR Protocol', APT: 'Aptos', ARB: 'Arbitrum', OP: 'Optimism', UNI: 'Uniswap', WIF: 'dogwifhat', PAXG: 'PAX Gold', XAUT: 'Tether Gold' };
+const QUOTE_NAMES = { USDT: 'TetherUS', USDC: 'USD Coin', FDUSD: 'First Digital USD', USD: 'U.S. Dollar', BTC: 'Bitcoin', ETH: 'Ethereum', EUR: 'Euro', TRY: 'Turkish Lira', BNB: 'BNB' };
+function descOf(s) {
+  if (src(s) === 'YH') return (symMeta(s) || {}).desc || tick(s);
+  const d = disp(s), perp = d.endsWith('.P'), b = d.replace(/\.P$/, ''); const q = Object.keys(QUOTE_NAMES).find(x => b.endsWith(x) && b.length > x.length);
+  if (!q) return d; const base = b.slice(0, -q.length);
+  return `${CRYPTO_NAMES[base] || base} / ${QUOTE_NAMES[q]}${perp ? ' Perpetual' : ''}`;
 }
-
-// ---- market categories (like TradingView's Crypto / Commodities / Forex / Indices tabs)
 const CAT_ORDER = ['metals', 'energy', 'agri', 'crypto', 'forex', 'indices'];
-const CAT_LABEL = { metals: 'Metals', energy: 'Energy', agri: 'Agriculture', crypto: 'Crypto', forex: 'Forex', indices: 'Indices & other' };
-const COMMOD = {
-  XAU: ['metals', 'Gold'], XAG: ['metals', 'Silver'], XPT: ['metals', 'Platinum'], XPD: ['metals', 'Palladium'], XCU: ['metals', 'Copper'],
-  WTICO: ['energy', 'WTI Crude Oil'], BCO: ['energy', 'Brent Crude Oil'], NATGAS: ['energy', 'Natural Gas'],
-  CORN: ['agri', 'Corn'], WHEAT: ['agri', 'Wheat'], SOYBN: ['agri', 'Soybeans'], SUGAR: ['agri', 'Sugar'],
-};
-function catOf(full) {
-  const k = src(full), t = tick(full).toUpperCase();
-  if (FEEDS[k] && FEEDS[k].cat === 'crypto') return 'crypto';
-  const base = t.split(/[_\-]/)[0];
-  if (COMMOD[base]) return COMMOD[base][0];
-  if (k === 'OANDA') { const m = symMeta(full); return m && m.type === 'CURRENCY' ? 'forex' : m && m.type === 'METAL' ? 'metals' : /^[A-Z]{3}_[A-Z]{3}$/.test(t) ? 'forex' : 'indices'; }
-  if (/GOLD|SILVER|XAU|XAG|XPT|XPD|COPPER/.test(t)) return 'metals';
-  if (/OIL|BRENT|WTI|NGAS|NATGAS|GASOIL/.test(t)) return 'energy';
-  if (/CORN|WHEAT|SOY|SUGAR|COFFEE|COCOA|COTTON/.test(t)) return 'agri';
-  if (/BTC|ETH|LTC|XRP|SOL|DOGE/.test(t)) return 'crypto';
-  return /^[A-Z]{6}$/.test(t) ? 'forex' : 'indices';
+const CAT_LABEL = { metals: 'Metals', energy: 'Energy', agri: 'Agriculture', crypto: 'Crypto', forex: 'Forex', indices: 'Indices' };
+function catOf(full) { const f = FEEDS[src(full)]; if (!f) return 'crypto'; if (f.cat === 'crypto') return 'crypto'; const m = symMeta(full); return m ? m.cat : 'indices'; }
+const LOGO_COL = { metals: '#f9a825', energy: '#37474f', agri: '#7cb342', crypto: '#f7931a', forex: '#2962ff', indices: '#5d4037' };
+function logo(s) {
+  const c = catOf(s), d = disp(s); let col = LOGO_COL[c], ch = d[0];
+  if (c === 'crypto') { const b = d.replace(/(USDT|USDC|FDUSD|USD)(\.P)?$/, ''); ch = b.slice(0, b.length > 3 ? 1 : 3); col = { BTC: '#f7931a', ETH: '#627eea', SOL: '#14f195', BNB: '#f3ba2f', XRP: '#23292f', DOGE: '#c2a633', ADA: '#0033ad', PEPE: '#3d8130', LINK: '#2a5ada', SUI: '#4da2ff' }[b] || '#787b86'; ch = b[0]; }
+  if (s === 'YH:GC=F') col = '#d4a017'; if (s === 'YH:SI=F') col = '#9e9e9e'; if (s === 'YH:HG=F') col = '#b87333';
+  return `<span class="logo" style="background:${col}">${esc(ch)}</span>`;
 }
-const niceName = full => { const c = COMMOD[tick(full).toUpperCase().split(/[_\-]/)[0]]; return c && tick(full).endsWith('USD') ? c[1] : null; };
+
+// keep prices fresh for watchlist / alerts on non-streaming venues (Binance streams everything)
+async function pollOtherTickers() {
+  const need = new Set([...S.wl, ...S.alerts.map(a => a.symbol), S.symbol]);
+  const by = {}; for (const s of need) { const k = src(s); if (k === 'BINANCE' || !FEEDS[k]) continue; (by[k] = by[k] || []).push(tick(s)); }
+  for (const k in by) { try { await FEEDS[k].tickers(by[k]); for (const t of by[k]) { const f = k + ':' + t; if (S.prices[f] != null) priceTick(f, S.prices[f], f === S.symbol); } } catch (e) {} }
+  updateWatchlist(); renderDetails();
+}

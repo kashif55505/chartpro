@@ -6,9 +6,11 @@ const { autoUpdater } = require('electron-updater');
 // Market-data hosts that don't send CORS headers for desktop pages.
 // The app adds them so charts load directly — no local server needed for crypto.
 const MARKET_HOSTS = ['api.binance.com', 'data-api.binance.vision', 'api1.binance.com', 'api3.binance.com',
-  'api.bybit.com', 'www.okx.com', 'api.exchange.coinbase.com'];
+  'api.bybit.com', 'www.okx.com', 'api.exchange.coinbase.com', 'query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
 
 let win = null;
+// look like a normal Chrome browser to data providers
+app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').replace(/ chartpro\/\S+/i, '');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

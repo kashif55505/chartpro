@@ -18,22 +18,23 @@ function beep() {
 }
 
 const TF = { '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '1d': 86400, '1w': 604800 };
-const TF_LABEL = { '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1H', '2h': '2H', '4h': '4H', '1d': 'D', '1w': 'W' };
+const TF_LABEL = { '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '1d': '1D', '1w': '1W' };
+const TF_NAME = { '1m': '1 minute', '3m': '3 minutes', '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes', '1h': '1 hour', '2h': '2 hours', '4h': '4 hours', '1d': '1 day', '1w': '1 week' };
+const TF_LEG = { '1m': '1', '3m': '3', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '2h': '120', '4h': '240', '1d': '1D', '1w': '1W' };
 
 const S = {
-  symbol: store.get('symbol', 'BINANCE:BTCUSDT'),
+  symbol: store.get('symbol2', 'YH:GC=F'),
   tf: store.get('tf', '1h'),
   ctype: store.get('ctype', 'candles'),
-  bars: [],
-  dec: 2,
-  prices: {},       // full symbol -> last price
-  changes: {},      // full symbol -> 24h change %
-  info: {},         // full symbol -> {vol, high, low}
-  loadingMore: false, noMore: false,
-  unsub: null,
+  bars: [], dec: 2,
+  prices: {}, changes: {}, chg: {}, info: {}, meta: {},
+  loadingMore: false, noMore: false, unsub: null,
 };
+const CFG_DEFAULT = { up: '#089981', dn: '#f23645', bg: '#0f0f0f', grid: true, gridColor: '#1c1f26', vol: true, countdown: true, watermark: false, legendVals: true };
+S.cfg = Object.assign({}, CFG_DEFAULT, store.get('cfg', {}));
 const src = s => s.split(':')[0];
-const tick = s => s.split(':')[1];
+const tick = s => s.slice(s.indexOf(':') + 1);
+async function xfetch(url, opts) { return fetch(url, opts); }
 
 // ------------------------------------------------------------------ data feeds
 const Binance = {
@@ -102,59 +103,28 @@ const Binance = {
   }
 };
 
-const Bridge = {
-  url: store.get('bridgeUrl', location.protocol.startsWith('http') && location.port === '8765' ? location.origin : 'http://127.0.0.1:8765'),
-  ok: false, up: false, symbols: [],
-  async call(path, body) {
-    const r = await fetch(this.url + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-    const j = await r.json();
-    if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
-    return j;
-  },
-  async connect() {
-    const st = await this.call('/status');
-    this.up = true; this.ok = !!st.connected; this.status = st;
-    if (this.ok) { this.symbols = (await this.call('/symbols')).symbols || []; }
-    return st;
-  },
-  async klines(sym, tf, endTime) {
-    const r = await this.call(`/candles?symbol=${encodeURIComponent(sym)}&tf=${tf}&count=1000${endTime ? '&end=' + endTime : ''}`);
-    return r.candles;
-  },
-  subscribe(sym, tf, onBar, onState) {
-    let dead = false;
-    const loop = async () => {
-      if (dead) return;
-      try { const r = await this.call(`/candles?symbol=${encodeURIComponent(sym)}&tf=${tf}&count=2`); r.candles.forEach(onBar); onState(true, 'MT5'); }
-      catch (e) { onState(false); }
-      setTimeout(loop, 700);
-    };
-    loop();
-    return () => { dead = true; };
-  }
-};
 const feedOf = s => FEEDS[src(s)] || Binance;
 
 // ------------------------------------------------------------------ chart
-const COL = { up: '#089981', dn: '#f23645', grid: '#2a2e3955', tx: '#b2b5be', bd: '#363a45' };
 const chart = LC.createChart($('#chart'), {
   autoSize: true,
-  layout: { background: { type: 'solid', color: '#131722' }, textColor: COL.tx, fontSize: 12, panes: { separatorColor: '#2a2e39', separatorHoverColor: '#2962ff55', enableResize: true }, attributionLogo: false },
-  grid: { vertLines: { color: COL.grid }, horzLines: { color: COL.grid } },
-  crosshair: { mode: LC.CrosshairMode.Normal, vertLine: { color: '#758696', labelBackgroundColor: '#2a2e39' }, horzLine: { color: '#758696', labelBackgroundColor: '#2a2e39' } },
-  rightPriceScale: { borderColor: COL.bd, scaleMargins: { top: .08, bottom: .2 } },
-  timeScale: { borderColor: COL.bd, timeVisible: true, secondsVisible: false, rightOffset: 10, barSpacing: 8 },
+  layout: { background: { type: 'solid', color: S.cfg.bg }, textColor: '#d1d4dc', fontSize: 12, fontFamily: '-apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif',
+    panes: { separatorColor: '#2a2e39', separatorHoverColor: 'rgba(41,98,255,.4)', enableResize: true }, attributionLogo: false },
+  grid: { vertLines: { color: S.cfg.gridColor, visible: S.cfg.grid }, horzLines: { color: S.cfg.gridColor, visible: S.cfg.grid } },
+  crosshair: { mode: LC.CrosshairMode.Normal, vertLine: { color: '#9598a1', width: 1, style: 3, labelBackgroundColor: '#363a45' }, horzLine: { color: '#9598a1', width: 1, style: 3, labelBackgroundColor: '#363a45' } },
+  rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: .1, bottom: .12 }, entireTextOnly: true },
+  timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 7, minBarSpacing: .5 },
   localization: { priceFormatter: p => fmt(p) },
 });
 const ts = chart.timeScale();
 let main = null, vol = null;
-function fmt(p, d = S.dec) { if (p == null || !isFinite(p)) return '—'; return (+p).toFixed(d); }
+function fmt(p, d = S.dec) { if (p == null || !isFinite(p)) return '—'; return (+p).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function fmtP(p) { if (p == null || !isFinite(p)) return '—'; const a = Math.abs(p); const d = a < 0.0001 ? 8 : a < 0.01 ? 6 : a < 1 ? 5 : a < 10 ? 4 : a < 1000 ? 3 : 2; return (+p).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
 function fmtN(n) { n = +n; if (!isFinite(n)) return '—'; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(2) + 'K' : n.toFixed(2); }
 function guessDec(bars) {
-  let d = 2; const p = bars.length ? bars[bars.length - 1].close : 1;
-  if (p < 0.0001) d = 8; else if (p < 0.01) d = 6; else if (p < 1) d = 5; else if (p < 10) d = 4; else if (p < 1000) d = 3; else d = 2;
-  const m = symMeta(S.symbol); if (m && m.digits != null) d = m.digits;
-  return d;
+  const m = symMeta(S.symbol); if (m && m.digits != null) return m.digits;
+  const p = bars.length ? bars[bars.length - 1].close : 1;
+  return p < 0.0001 ? 8 : p < 0.01 ? 6 : p < 1 ? 5 : p < 10 ? 4 : p < 1000 ? 3 : 2;
 }
 function heikin(bars) {
   const out = []; let po, pc;
@@ -167,126 +137,35 @@ function heikin(bars) {
 function mainData() {
   const b = S.bars;
   if (S.ctype === 'heikin') return heikin(b);
-  if (S.ctype === 'line' || S.ctype === 'area') return b.map(x => ({ time: x.time, value: x.close }));
+  if (['line', 'area', 'baseline', 'linemk', 'step'].includes(S.ctype)) return b.map(x => ({ time: x.time, value: x.close }));
   return b.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close }));
 }
+function mainPoint(b) {
+  if (S.ctype === 'heikin') return heikin(S.bars.slice(-300)).pop();
+  if (['line', 'area', 'baseline', 'linemk', 'step'].includes(S.ctype)) return { time: b.time, value: b.close };
+  return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close };
+}
+const rgbaA = (hex, a) => { const n = parseInt(hex.slice(1, 7), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
 function buildMain() {
   if (main) chart.removeSeries(main);
   const pf = { type: 'price', precision: S.dec, minMove: 1 / 10 ** S.dec };
-  const t = S.ctype;
-  if (t === 'line') main = chart.addSeries(LC.LineSeries, { color: '#2962ff', lineWidth: 2, priceFormat: pf });
-  else if (t === 'area') main = chart.addSeries(LC.AreaSeries, { lineColor: '#2962ff', topColor: '#2962ff55', bottomColor: '#2962ff05', lineWidth: 2, priceFormat: pf });
-  else if (t === 'bars') main = chart.addSeries(LC.BarSeries, { upColor: COL.up, downColor: COL.dn, priceFormat: pf });
+  const t = S.ctype, up = S.cfg.up, dn = S.cfg.dn;
+  if (t === 'line' || t === 'linemk' || t === 'step') main = chart.addSeries(LC.LineSeries, { color: '#2962ff', lineWidth: 2, priceFormat: pf, lineType: t === 'step' ? 1 : 0, pointMarkersVisible: t === 'linemk' });
+  else if (t === 'area') main = chart.addSeries(LC.AreaSeries, { lineColor: '#2962ff', topColor: 'rgba(41,98,255,.28)', bottomColor: 'rgba(41,98,255,.02)', lineWidth: 2, priceFormat: pf });
+  else if (t === 'baseline') { const v = S.bars.length ? S.bars[Math.max(0, S.bars.length - 200)].close : 0; main = chart.addSeries(LC.BaselineSeries, { baseValue: { type: 'price', price: v }, topLineColor: up, bottomLineColor: dn, topFillColor1: rgbaA(up, .28), topFillColor2: rgbaA(up, .05), bottomFillColor1: rgbaA(dn, .05), bottomFillColor2: rgbaA(dn, .28), priceFormat: pf }); }
+  else if (t === 'bars') main = chart.addSeries(LC.BarSeries, { upColor: up, downColor: dn, priceFormat: pf, thinBars: false });
   else main = chart.addSeries(LC.CandlestickSeries, {
-    upColor: t === 'hollow' ? 'rgba(0,0,0,0)' : COL.up, downColor: COL.dn, borderUpColor: COL.up, borderDownColor: COL.dn,
-    wickUpColor: COL.up, wickDownColor: COL.dn, priceFormat: pf });
+    upColor: t === 'hollow' ? 'rgba(0,0,0,0)' : up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceFormat: pf });
   main.setData(mainData());
   if (!vol) {
     vol = chart.addSeries(LC.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
-    chart.priceScale('vol').applyOptions({ scaleMargins: { top: .82, bottom: 0 } });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: .85, bottom: 0 } });
   }
-  vol.setData(S.bars.map(volPt));
-  refreshAlertLines();
+  vol.setData(S.bars.map(volPt)); vol.applyOptions({ visible: S.cfg.vol });
 }
-const volPt = b => ({ time: b.time, value: b.volume, color: b.close >= b.open ? '#08998155' : '#f2364555' });
-
-// ------------------------------------------------------------------ indicators
-const IND_DEFS = {
-  SMA: { name: 'Moving Average', pane: 0, p: { len: 20, src: 'close' }, colors: ['#ff9800'] },
-  EMA: { name: 'Exponential MA', pane: 0, p: { len: 50, src: 'close' }, colors: ['#2196f3'] },
-  WMA: { name: 'Weighted MA', pane: 0, p: { len: 20, src: 'close' }, colors: ['#e91e63'] },
-  BB: { name: 'Bollinger Bands', pane: 0, p: { len: 20, mult: 2 }, colors: ['#2962ff', '#f23645', '#089981'] },
-  VWAP: { name: 'VWAP (daily)', pane: 0, p: {}, colors: ['#ab47bc'] },
-  ST: { name: 'Supertrend', pane: 0, p: { len: 10, mult: 3 }, colors: ['#089981', '#f23645'] },
-  RSI: { name: 'Relative Strength Index', pane: 1, p: { len: 14 }, colors: ['#7e57c2'], levels: [70, 30] },
-  MACD: { name: 'MACD', pane: 1, p: { fast: 12, slow: 26, sig: 9 }, colors: ['#2962ff', '#ff6d00', '#26a69a'] },
-  STOCH: { name: 'Stochastic', pane: 1, p: { k: 14, d: 3, smooth: 3 }, colors: ['#2962ff', '#ff6d00'], levels: [80, 20] },
-  ATR: { name: 'Average True Range', pane: 1, p: { len: 14 }, colors: ['#f23645'] },
-};
-S.inds = store.get('inds', [{ id: uid(), type: 'EMA', p: { len: 20, src: 'close' }, colors: ['#f7c948'] }, { id: uid(), type: 'EMA', p: { len: 50, src: 'close' }, colors: ['#2196f3'] }]);
-S.volOn = store.get('volOn', true);
-
-const pick = (b, s) => s === 'open' ? b.open : s === 'high' ? b.high : s === 'low' ? b.low : s === 'hl2' ? (b.high + b.low) / 2 : s === 'hlc3' ? (b.high + b.low + b.close) / 3 : b.close;
-function sma(a, n) { const o = Array(a.length).fill(null); let s = 0, c = 0; for (let i = 0; i < a.length; i++) { const v = a[i]; if (v == null) continue; s += v; c++; if (c > n) s -= a[i - n]; if (c >= n) o[i] = s / n; } return o; }
-function ema(a, n) { const o = Array(a.length).fill(null); const k = 2 / (n + 1); let p = null, c = 0, s = 0; for (let i = 0; i < a.length; i++) { const v = a[i]; if (v == null) continue; if (p == null) { s += v; c++; if (c === n) { p = s / n; o[i] = p; } } else { p = v * k + p * (1 - k); o[i] = p; } } return o; }
-function rma(a, n) { const o = Array(a.length).fill(null); let p = null, c = 0, s = 0; for (let i = 0; i < a.length; i++) { const v = a[i]; if (v == null) continue; if (p == null) { s += v; c++; if (c === n) { p = s / n; o[i] = p; } } else { p = (p * (n - 1) + v) / n; o[i] = p; } } return o; }
-function wma(a, n) { const o = Array(a.length).fill(null); const d = n * (n + 1) / 2; for (let i = n - 1; i < a.length; i++) { let s = 0; for (let j = 0; j < n; j++) s += a[i - j] * (n - j); o[i] = s / d; } return o; }
-function stdev(a, n, m) { const o = Array(a.length).fill(null); for (let i = n - 1; i < a.length; i++) { let s = 0; for (let j = 0; j < n; j++) s += (a[i - j] - m[i]) ** 2; o[i] = Math.sqrt(s / n); } return o; }
-function trueRange(b) { return b.map((x, i) => i ? Math.max(x.high - x.low, Math.abs(x.high - b[i - 1].close), Math.abs(x.low - b[i - 1].close)) : x.high - x.low); }
-
-function calc(ind) {
-  const b = S.bars, p = ind.p, t = b.map(x => x.time);
-  const L = arr => arr.map((v, i) => v == null || !isFinite(v) ? { time: t[i] } : { time: t[i], value: v });
-  const cl = b.map(x => x.close);
-  switch (ind.type) {
-    case 'SMA': return [L(sma(b.map(x => pick(x, p.src)), +p.len))];
-    case 'EMA': return [L(ema(b.map(x => pick(x, p.src)), +p.len))];
-    case 'WMA': return [L(wma(b.map(x => pick(x, p.src)), +p.len))];
-    case 'BB': { const m = sma(cl, +p.len), sd = stdev(cl, +p.len, m); return [L(m), L(m.map((v, i) => v == null ? null : v + p.mult * sd[i])), L(m.map((v, i) => v == null ? null : v - p.mult * sd[i]))]; }
-    case 'VWAP': { let pv = 0, vv = 0, day = -1; return [L(b.map(x => { const d = Math.floor(x.time / 86400); if (d !== day) { day = d; pv = 0; vv = 0; } const tp = (x.high + x.low + x.close) / 3; pv += tp * x.volume; vv += x.volume; return vv ? pv / vv : tp; }))]; }
-    case 'ST': {
-      const atr = rma(trueRange(b), +p.len); const up = [], dn = []; let fu = null, fl = null, dir = 1;
-      b.forEach((x, i) => {
-        if (atr[i] == null) { up.push(null); dn.push(null); return; }
-        const hl = (x.high + x.low) / 2; let bu = hl + p.mult * atr[i], bl = hl - p.mult * atr[i];
-        const pc = i ? b[i - 1].close : x.close;
-        fu = fu == null || bu < fu || pc > fu ? bu : fu; fl = fl == null || bl > fl || pc < fl ? bl : fl;
-        if (dir === 1 && x.close < fl) dir = -1; else if (dir === -1 && x.close > fu) dir = 1;
-        up.push(dir === 1 ? fl : null); dn.push(dir === -1 ? fu : null);
-      });
-      return [L(up), L(dn)];
-    }
-    case 'RSI': {
-      const g = cl.map((v, i) => i ? Math.max(v - cl[i - 1], 0) : null), l = cl.map((v, i) => i ? Math.max(cl[i - 1] - v, 0) : null);
-      const ag = rma(g, +p.len), al = rma(l, +p.len);
-      return [L(ag.map((v, i) => v == null ? null : al[i] === 0 ? 100 : 100 - 100 / (1 + v / al[i])))];
-    }
-    case 'MACD': {
-      const f = ema(cl, +p.fast), s = ema(cl, +p.slow); const m = f.map((v, i) => v == null || s[i] == null ? null : v - s[i]); const sg = ema(m, +p.sig);
-      const h = m.map((v, i) => v == null || sg[i] == null ? null : v - sg[i]);
-      return [L(m), L(sg), h.map((v, i) => v == null ? { time: t[i] } : { time: t[i], value: v, color: v >= 0 ? (i && h[i - 1] > v ? '#26a69a88' : '#26a69a') : (i && h[i - 1] < v ? '#ef535088' : '#ef5350') })];
-    }
-    case 'STOCH': {
-      const k = b.map((x, i) => { if (i < p.k - 1) return null; let hh = -Infinity, ll = Infinity; for (let j = 0; j < p.k; j++) { hh = Math.max(hh, b[i - j].high); ll = Math.min(ll, b[i - j].low); } return hh === ll ? 50 : (x.close - ll) / (hh - ll) * 100; });
-      const ks = sma(k, +p.smooth); return [L(ks), L(sma(ks, +p.d))];
-    }
-    case 'ATR': return [L(rma(trueRange(b), +p.len))];
-  }
-  return [];
-}
-const indSeries = {}; // id -> [series]
-function indLabel(ind) { const v = Object.values(ind.p).filter(x => typeof x !== 'string' || x !== 'close'); return ind.type + (v.length ? ' ' + v.join(' ') : ''); }
-function buildIndicators() {
-  for (const id in indSeries) { indSeries[id].forEach(s => { try { chart.removeSeries(s); } catch (e) {} }); delete indSeries[id]; }
-  // drop empty panes
-  for (let i = chart.panes().length - 1; i > 0; i--) { try { if (!chart.panes()[i].getSeries().length) chart.removePane(i); } catch (e) {} }
-  let pane = 0;
-  for (const ind of S.inds) {
-    const def = IND_DEFS[ind.type]; if (!def) continue;
-    const pi = def.pane ? ++pane : 0;
-    const data = calc(ind), list = [];
-    data.forEach((d, k) => {
-      const color = (ind.colors && ind.colors[k]) || def.colors[k] || '#fff';
-      let s;
-      const common = { lastValueVisible: true, priceLineVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: def.pane ? 2 : S.dec, minMove: def.pane ? .01 : 1 / 10 ** S.dec } };
-      if (ind.type === 'MACD' && k === 2) s = chart.addSeries(LC.HistogramSeries, { ...common, lastValueVisible: false }, pi);
-      else s = chart.addSeries(LC.LineSeries, { ...common, color, lineWidth: ind.type === 'BB' && k ? 1 : 2, lineStyle: 0 }, pi);
-      s.setData(d); list.push(s);
-    });
-    if (def.levels) def.levels.forEach(lv => list[0].createPriceLine({ price: lv, color: '#787b86', lineStyle: 2, lineWidth: 1, axisLabelVisible: false }));
-    if (ind.type === 'MACD' || ind.type === 'ATR') list[0].createPriceLine({ price: 0, color: '#787b8666', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
-    indSeries[ind.id] = list;
-  }
-  chart.panes().forEach((p, i) => { try { p.setStretchFactor(i ? 0.28 : 1); } catch (e) {} });
-  if (vol) vol.applyOptions({ visible: S.volOn });
-  store.set('inds', S.inds);
-  renderLegend();
-  requestAnimationFrame(() => { sizeOverlay(); draw(); });
-}
-function updateIndicatorsLast() {
-  for (const ind of S.inds) {
-    const list = indSeries[ind.id]; if (!list) continue;
-    const data = calc(ind);
-    data.forEach((d, k) => { const pt = d[d.length - 1]; if (pt && list[k]) { try { list[k].update(pt); } catch (e) {} } });
-  }
+const volPt = b => ({ time: b.time, value: b.volume, color: b.close >= b.open ? rgbaA(S.cfg.up, .35) : rgbaA(S.cfg.dn, .35) });
+function applyCfg() {
+  chart.applyOptions({ layout: { background: { type: 'solid', color: S.cfg.bg } }, grid: { vertLines: { color: S.cfg.gridColor, visible: S.cfg.grid }, horzLines: { color: S.cfg.gridColor, visible: S.cfg.grid } } });
+  document.documentElement.style.setProperty('--cbg', S.cfg.bg);
+  store.set('cfg', S.cfg); buildMain(); if (typeof buildIndicators === 'function') buildIndicators();
 }

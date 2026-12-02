@@ -3,95 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChartPro — Live Charts & Trading</title>
+<title>ChartPro</title>
 <style>/*CSS*/</style>
 </head>
 <body>
 <div id="app">
   <header id="top">
-    <div class="brand">Chart<b>Pro</b></div>
-    <button id="symBtn" class="sym" title="Symbol search (just start typing)"><span id="symName">BTCUSDT</span><small id="symSrc">BINANCE</small></button>
-    <div class="sep"></div>
-    <div id="tfs" class="grp"></div>
-    <div class="sep"></div>
-    <select id="ctype" title="Chart type">
-      <option value="candles">Candles</option>
-      <option value="hollow">Hollow candles</option>
-      <option value="heikin">Heikin Ashi</option>
-      <option value="bars">Bars</option>
-      <option value="line">Line</option>
-      <option value="area">Area</option>
-    </select>
-    <button id="indBtn" class="tb">ƒx Indicators</button>
-    <button id="alertBtn" class="tb" title="Add price alert at current price">⏰ Alert</button>
-    <div class="sep"></div>
-    <button id="undoBtn" class="tb ic" title="Undo (Ctrl+Z)">↶</button>
-    <button id="redoBtn" class="tb ic" title="Redo (Ctrl+Y)">↷</button>
+    <div class="tg">
+      <button id="symBtn" class="sympill" title="Symbol search"><svg viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5"/><path d="M12 12l4.5 4.5"/></svg><span id="symName">BTCUSDT</span></button>
+    </div>
+    <div class="tsep"></div>
+    <div class="tg" id="tfFav"></div>
+    <button id="tfBtn" class="tbtn caret" title="Interval"></button>
+    <div class="tsep"></div>
+    <button id="ctBtn" class="tbtn ico" title="Chart type"></button>
+    <div class="tsep"></div>
+    <button id="indBtn" class="tbtn" title="Indicators"><svg viewBox="0 0 28 28" class="i"><path d="M4 23h20M6 19l5-6 4 4 7-9"/><path d="M19 8h3v3"/></svg>Indicators</button>
+    <div class="tsep"></div>
+    <button id="alertBtn" class="tbtn" title="Create alert at current price (Alt+A)"><svg viewBox="0 0 28 28" class="i"><circle cx="14" cy="15" r="8"/><path d="M14 10v5l3 2M6 6l3-2M22 6l-3-2"/></svg>Alert</button>
+    <div class="tsep"></div>
+    <button id="undoBtn" class="tbtn ico" title="Undo (Ctrl+Z)"><svg viewBox="0 0 28 28" class="i"><path d="M8 11h10a5 5 0 010 10h-4M8 11l4-4M8 11l4 4"/></svg></button>
+    <button id="redoBtn" class="tbtn ico" title="Redo (Ctrl+Y)"><svg viewBox="0 0 28 28" class="i"><path d="M20 11H10a5 5 0 000 10h4M20 11l-4-4M20 11l-4 4"/></svg></button>
     <div class="grow"></div>
-    <span id="conn" class="conn">connecting…</span>
-    <button id="shotBtn" class="tb ic" title="Save chart image">📷</button>
-    <button id="fsBtn" class="tb ic" title="Fullscreen">⛶</button>
-    <button id="setBtn" class="tb ic" title="Settings / Broker bridge">⚙</button>
-    <button id="wlToggle" class="tb ic" title="Watchlist">☰</button>
+    <span id="conn" class="conn"></span>
+    <button id="setBtn" class="tbtn ico" title="Chart settings"><svg viewBox="0 0 28 28" class="i"><path d="M14 4l8.5 5v10L14 24l-8.5-5V9z"/><circle cx="14" cy="14" r="3"/></svg></button>
+    <button id="fsBtn" class="tbtn ico" title="Fullscreen (Shift+F)"><svg viewBox="0 0 28 28" class="i"><path d="M5 10V5h5M18 5h5v5M23 18v5h-5M10 23H5v-5"/></svg></button>
+    <button id="shotBtn" class="tbtn ico" title="Take a snapshot"><svg viewBox="0 0 28 28" class="i"><path d="M4 9h5l2-3h6l2 3h5v13H4z"/><circle cx="14" cy="15" r="4"/></svg></button>
   </header>
 
   <nav id="tools"></nav>
 
-  <main id="center">
-    <div id="chartWrap">
-      <div id="chart"></div>
-      <canvas id="ov"></canvas>
-      <div id="legend"><div id="legL1"></div><div id="quick">
-        <button id="qSell" class="qs"><small>SELL</small><span id="qBid">—</span></button>
-        <input id="qQty" type="number" step="any" min="0" title="Quantity (coins / lots)">
-        <button id="qBuy" class="qb"><small>BUY</small><span id="qAsk">—</span></button>
-      </div><div id="legInds"></div></div>
-      <div id="propBar" class="hidden"></div>
-      <input id="textEdit" class="hidden" placeholder="Type text, Enter to save">
-    </div>
-    <section id="bottom">
-      <div class="btabs">
-        <select id="acctSel" title="Trading account">
-          <option value="paper">Paper Trading (demo)</option>
-          <option value="oanda">OANDA account</option>
-          <option value="mt5">XM / MT5 account</option>
-        </select>
-        <span id="acctInfo"></span>
-        <button data-tab="pos" class="bt on">Positions</button>
-        <button data-tab="ord" class="bt">Orders</button>
-        <button data-tab="his" class="bt">History</button>
-        <button data-tab="alr" class="bt">Alerts</button>
-        <button id="botToggle" class="bt" title="Hide / show panel">▾</button>
-      </div>
-      <div id="bbody">
-        <form id="ticket">
-          <div class="sides">
-            <button type="button" data-side="buy" class="side buy on">Buy</button>
-            <button type="button" data-side="sell" class="side sell">Sell</button>
-          </div>
-          <div class="two"><label>Type<select id="oType"><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option></select></label>
-            <label id="oPriceRow">Price<input id="oPrice" type="number" step="any"></label></div>
-          <div class="two"><label><span id="qtyLbl">Qty</span><input id="oQty" type="number" step="any" min="0"></label>
-            <label title="Fill stop loss first; quantity is sized so this % of balance is at risk">Risk %<input id="oRisk" type="number" step="any" min="0" placeholder="auto qty"></label></div>
-          <div class="two"><label>Stop loss<input id="oSL" type="number" step="any" placeholder="optional"></label>
-            <label>Take profit<input id="oTP" type="number" step="any" placeholder="optional"></label></div>
-          <div id="oInfo" class="hint"></div>
-          <button id="oSubmit" type="submit" class="submit buy">Buy</button>
-        </form>
-        <div id="tabView"></div>
-      </div>
-    </section>
+  <main id="chartArea">
+    <div id="chart"></div>
+    <canvas id="ov"></canvas>
+    <div id="legends"></div>
+    <div id="dtb" class="hidden"></div>
+    <input id="textEdit" class="hidden" placeholder="Add text">
+    <div id="favBar" class="hidden"></div>
   </main>
 
-  <aside id="right">
-    <div class="rh"><b>Watchlist</b><button id="wlAdd" class="tb ic" title="Add symbol">＋</button></div>
-    <div class="wlhead"><span>Symbol</span><span>Last</span><span>Chg%</span></div>
-    <div id="wl"></div>
-    <div id="details"></div>
+  <footer id="bottom">
+    <div class="tg" id="ranges"></div>
+    <div class="tsep"></div>
+    <button id="gotoBtn" class="tbtn ico" title="Go to date"><svg viewBox="0 0 28 28" class="i"><rect x="5" y="7" width="18" height="15" rx="2"/><path d="M5 11h18M10 4v5M18 4v5M12 16h7M16 13l3 3-3 3"/></svg></button>
+    <div class="grow"></div>
+    <span id="clock"></span>
+    <div class="tsep"></div>
+    <button id="pctBtn" class="tbtn sm" title="Percent scale">%</button>
+    <button id="logBtn" class="tbtn sm" title="Log scale">log</button>
+    <button id="autoBtn" class="tbtn sm on" title="Auto scale">auto</button>
+  </footer>
+
+  <aside id="panel" class="hidden">
+    <div id="pWatch" class="pview">
+      <div class="ph"><b>Watchlist</b><span class="grow"></span><button id="wlAdd" class="tbtn ico" title="Add symbol"><svg viewBox="0 0 28 28" class="i"><path d="M14 7v14M7 14h14"/></svg></button></div>
+      <div class="wlhead"><span>Symbol</span><span>Last</span><span>Chg</span><span>Chg%</span></div>
+      <div id="wl"></div>
+      <div id="details"></div>
+    </div>
+    <div id="pAlerts" class="pview hidden"><div class="ph"><b>Alerts</b><span class="grow"></span><button id="alAdd" class="tbtn ico" title="Add alert"><svg viewBox="0 0 28 28" class="i"><path d="M14 7v14M7 14h14"/></svg></button></div><div id="alList"></div></div>
+    <div id="pTree" class="pview hidden"><div class="ph"><b>Object tree</b></div><div id="treeList"></div></div>
+  </aside>
+
+  <aside id="side">
+    <button data-p="pWatch" title="Watchlist"><svg viewBox="0 0 28 28"><rect x="6" y="5" width="16" height="18" rx="2"/><path d="M10 10h8M10 14h8M10 18h5"/></svg></button>
+    <button data-p="pAlerts" title="Alerts"><svg viewBox="0 0 28 28"><circle cx="14" cy="15" r="8"/><path d="M14 10v5l3 2M6 6l3-2M22 6l-3-2"/></svg></button>
+    <button data-p="pTree" title="Object tree"><svg viewBox="0 0 28 28"><path d="M14 4l10 5-10 5-10-5z"/><path d="M4 14l10 5 10-5M4 19l10 5 10-5"/></svg></button>
+    <div class="grow"></div>
+    <button id="helpBtn" title="Keyboard shortcuts"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="10"/><path d="M11 11a3 3 0 116 0c0 2-3 2.5-3 5M14 19.5v.5"/></svg></button>
   </aside>
 </div>
 
-<div id="modal" class="hidden"><div class="mbox"><div class="mhead"><b id="mTitle"></b><button id="mClose" class="tb ic">✕</button></div><div id="mBody"></div></div></div>
+<div id="menu" class="menu hidden"></div>
+<div id="modal" class="hidden"><div class="mbox"><div class="mhead"><b id="mTitle"></b><button id="mClose" class="x" title="Close">✕</button></div><div id="mBody"></div></div></div>
 <div id="toasts"></div>
 <script>/*LIB*/</script>
 <script>/*APP*/</script>

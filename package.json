@@ -1,8 +1,8 @@
 {
   "name": "chartpro",
   "productName": "ChartPro",
-  "version": "1.0.1",
-  "description": "Live charts, drawing tools and trading for crypto and OANDA commodities",
+  "version": "1.1.0",
+  "description": "TradingView-style charts and analysis for commodities, forex and crypto",
   "author": "kashif55505",
   "license": "UNLICENSED",
   "repository": "github:kashif55505/chartpro",
@@ -30,10 +30,6 @@
       "main.js",
       "preload.js",
       "app/**/*"
-    ],
-    "extraResources": [
-      { "from": "server/chartpro_server.py", "to": "chartpro_server.py" },
-      { "from": "GUIDE.md", "to": "GUIDE.md" }
     ],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],

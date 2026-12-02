@@ -1,9 +1,8 @@
 # ChartPro
 
-Ye TradingView jaisa desktop software hai, Windows ke liye.
-- **Charts:** live crypto charts (Binance, Bybit, OKX, Coinbase) aur OANDA ki commodities (Gold, Silver, Oil, Gas, Copper, Corn, Wheat…).
-- **Tools:** drawing tools, indicators aur alerts.
-- **Trading:** paper trading, OANDA account aur XM/MT5 account.
+Ye TradingView jaisa analysis software hai, Windows ke liye. Koi account jorna nahi padta.
+- **Charts:** Gold, Silver, Oil, Gas, Copper, Corn waghera ke futures (GC1!, SI1!, CL1!…), forex, indices aur saare crypto coins.
+- **Tools:** TradingView jaise drawing tools, indicators aur alerts.
 
 ## Download
 **Releases** section se `ChartPro-Setup-x.y.z.exe` download kar ke install karein. Ye sirf ek dafa karna hai.
@@ -16,11 +15,11 @@ Dobara download ya install nahi karna padta.
 
 ## Update kaise bhejein (developer ke liye)
 1. `src/` mein jo badalna hai badlen:
-   - `1_core.js` chart aur data
-   - `1b_feeds.js` exchanges aur OANDA
+   - `1_core.js` chart
+   - `1b_feeds.js` data sources
+   - `1c_ind.js` indicators
    - `2_draw.js` drawing tools
-   - `3_app.js` screen
-   - `4_trade.js` trading
+   - `3_ui.js` screen
    - `5_update.js` updates
 2. `package.json` mein `"version"` barhayen, jaise `1.0.0` → `1.0.1`.
 3. Commit kar ke `main` par push karein.
@@ -44,6 +43,6 @@ npm run dist       # installer dist/ mein banayen (Windows par)
 | `src/` | App ka asal code (HTML, CSS, JavaScript) |
 | `build.js` | `src/` se `app/ChartPro.html` banata hai |
 | `main.js`, `preload.js` | Desktop window aur khud-update |
-| `server/chartpro_server.py` | XM / MetaTrader 5 ke liye (optional) |
+| `server/chartpro_server.py` | XM / MT5 bridge (abhi istemal nahi ho raha; baad mein accounts ke liye) |
 | `.github/workflows/release.yml` | Installer bana kar release karta hai |
-| `GUIDE.md` | Istemal ka tareeqa (OANDA token, XM, tools) |
+| `GUIDE.md` | Istemal ka tareeqa (tools aur shortcuts) |

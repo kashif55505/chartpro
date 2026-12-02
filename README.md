@@ -45,4 +45,5 @@ npm run dist       # installer dist/ mein banayen (Windows par)
 | `main.js`, `preload.js` | Desktop window aur khud-update |
 | `server/chartpro_server.py` | XM / MT5 bridge (abhi istemal nahi ho raha; baad mein accounts ke liye) |
 | `.github/workflows/release.yml` | Installer bana kar release karta hai |
+| `worker/worker.js` | Data backend (Cloudflare Worker) jo XM/MetaApi token apne paas rakhta hai |
 | `GUIDE.md` | Istemal ka tareeqa (tools aur shortcuts) |

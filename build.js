@@ -8,11 +8,14 @@ const lib = read('node_modules/lightweight-charts/dist/lightweight-charts.standa
 const css = read('src/style.css');
 const js = ['1_core.js', '1b_feeds.js', '1c_ind.js', '2_draw.js', '3_ui.js', '5_update.js'].map(f => read('src/' + f)).join('\n');
 const version = JSON.parse(read('package.json')).version;
+// URL of the ChartPro data backend (not a secret — the MetaApi token lives only on the backend)
+const backend = process.env.DATA_BACKEND || '';
+if (backend) console.log('Data backend: ' + backend);
 
 let out = read('src/template.html')
   .replace('/*CSS*/', () => css)
   .replace('<script>/*LIB*/</script>', () => '<script>' + lib.replace(/<\/script/g, '<\\/script') + '</script>')
-  .replace('<script>/*APP*/</script>', () => `<script>const APP_VERSION = ${JSON.stringify(version)};\n${js}</script>`);
+  .replace('<script>/*APP*/</script>', () => `<script>const APP_VERSION = ${JSON.stringify(version)};\nconst DATA_BACKEND = ${JSON.stringify(backend)};\n${js}</script>`);
 
 fs.mkdirSync(path.join(R, 'app'), { recursive: true });
 fs.writeFileSync(path.join(R, 'app/ChartPro.html'), out);

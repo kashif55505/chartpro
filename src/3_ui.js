@@ -133,7 +133,7 @@ function renderLegends(param) {
   const B = S.bars; let i = B.length - 1;
   if (param && param.logical != null && param.time != null) i = Math.max(0, Math.min(B.length - 1, Math.round(param.logical)));
   const s = S.symbol, m = S.meta[s] || {};
-  let h = `<div class="leg" data-pane="0"><div class="row ttl"><b>${esc(descOf(s))} · ${TF_LEG[S.tf]} · ${esc(exch(s))}</b>`;
+  let h = `<div class="leg" data-pane="0"><div class="row ttl"><b>${esc(descOf(s))} · ${TF_LEG[S.tf]}${exch(s) ? ' · ' + esc(exch(s)) : ''}</b>`;
   if (src(s) === 'YH') h += `<span class="tag ${m.open === false ? 'cl' : 'op'}">${m.open === false ? 'Closed' : 'Open'}</span><span class="tag dl">Delayed</span>`;
   if (B.length && S.cfg.legendVals) {
     const b = B[i], p = i ? B[i - 1].close : b.open, ch = b.close - p, cl = ch >= 0 ? 'u' : 'd';
@@ -182,25 +182,25 @@ $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') $(
 // symbol search
 let srchCat = 'all';
 const symTried = {};
-const SRCH_CATS = [['all', 'All'], ['fut', 'Futures'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']];
+const SRCH_CATS = [['all', 'All'], ['metals', 'Metals'], ['energy', 'Energy'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto'], ['stocks', 'Stocks'], ['fut', 'Futures']];
 function allSymbols() {
   const out = [];
   for (const k in FEEDS) for (const x of (FEEDS[k].symbols || [])) { const full = k + ':' + x.t; out.push({ full, name: k === 'YH' ? x.name : disp(full), desc: k === 'YH' ? x.desc : (x.desc || ''), cat: catOf(full), ex: exch(full), src: k }); }
   return out;
 }
 function symbolSearch(prefill = '', onPick = s => loadSymbol(s)) {
-  const root = openModal('Symbol search', `<input class="srch" id="sq" placeholder="Search — e.g. GOLD, GC1!, OIL, BTC, EURUSD" autocomplete="off" value="${esc(prefill)}"><div class="chips">${SRCH_CATS.map(([k, n]) => `<button class="chip" data-c="${k}">${n}</button>`).join('')}</div><div id="sres" style="min-height:300px"></div>`);
+  const root = openModal('Symbol search', `<input class="srch" id="sq" placeholder="Search — e.g. XAUUSD, GOLD, OIL, BTC, EURUSD" autocomplete="off" value="${esc(prefill)}"><div class="chips">${SRCH_CATS.map(([k, n]) => `<button class="chip" data-c="${k}">${n}</button>`).join('')}</div><div id="sres" style="min-height:300px"></div>`);
   const q = root.querySelector('#sq'); let sel = 0, res = [];
   const run = () => {
     const v = q.value.trim().toUpperCase();
     root.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.c === srchCat));
     const order = Object.keys(FEEDS);
-    res = allSymbols().filter(x => (srchCat === 'all' || x.cat === srchCat || (srchCat === 'fut' && ['metals', 'energy', 'agri'].includes(x.cat)) || (srchCat === 'fut' && x.name.endsWith('1!'))) && (!v || x.name.includes(v) || x.desc.toUpperCase().includes(v) || tick(x.full).toUpperCase().includes(v)));
+    res = allSymbols().filter(x => (srchCat === 'all' || (srchCat === 'fut' ? x.src === 'YH' && x.name.endsWith('1!') : x.cat === srchCat || (srchCat === 'metals' && x.cat === 'agri' && x.src === 'YH'))) && (!v || x.name.includes(v) || x.desc.toUpperCase().includes(v) || tick(x.full).toUpperCase().includes(v)));
     if (v) res.sort((a, b) => (b.name === v) - (a.name === v) || (b.name.startsWith(v) - a.name.startsWith(v)) || (b.desc.toUpperCase().startsWith(v) - a.desc.toUpperCase().startsWith(v)) || (b.name === v + 'USDT') - (a.name === v + 'USDT') || order.indexOf(a.src) - order.indexOf(b.src) || a.name.length - b.name.length);
     res = res.slice(0, 150); sel = 0;
-    root.querySelector('#sres').innerHTML = res.length ? res.map((x, i) => `<div class="sr ${i === sel ? 'on' : ''}" data-s="${esc(x.full)}">${logo(x.full)}<div><b>${esc(x.name)}</b> <small>${esc(x.desc)}</small></div><span class="ex">${esc(x.src === 'YH' ? (x.cat === 'forex' ? 'forex' : x.cat === 'indices' ? 'index' : 'futures') : x.desc.split(' · ')[0].toLowerCase())}</span><span class="ex"><b>${esc(x.ex)}</b></span></div>`).join('') : '<div class="empty">No symbols match your criteria</div>';
+    root.querySelector('#sres').innerHTML = res.length ? res.map((x, i) => `<div class="sr ${i === sel ? 'on' : ''}" data-s="${esc(x.full)}">${logo(x.full)}<div><b>${esc(x.name)}</b> <small>${esc(x.desc)}</small></div><span class="ex">${esc(x.src === 'MT' ? ({ forex: 'forex', metals: 'spot', energy: 'spot', indices: 'index cfd', stocks: 'stock cfd', crypto: 'crypto cfd', agri: 'cfd' }[x.cat] || '') : x.src === 'YH' ? (x.cat === 'forex' ? 'forex' : x.cat === 'indices' ? 'index' : 'futures · delayed') : x.desc.split(' · ')[0].toLowerCase())}</span><span class="ex"><b>${esc(x.ex)}</b></span></div>`).join('') : '<div class="empty">No symbols match your criteria</div>';
   };
-  q.oninput = run; setTimeout(() => { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 0); run();
+  q.oninput = run; q.focus(); q.setSelectionRange(q.value.length, q.value.length); run();
   for (const k in FEEDS) if (!symTried[k] && k !== 'BINANCE' && k !== 'YH') { symTried[k] = true; FEEDS[k].loadSymbols().then(() => { if (root.isConnected) run(); }).catch(() => { symTried[k] = false; }); }
   q.onkeydown = e => {
     const rows = root.querySelectorAll('.sr');
@@ -258,7 +258,7 @@ function indicatorSettings(ind) {
 // chart settings
 function chartSettings() {
   const orig = JSON.stringify(S.cfg);
-  const root = openModal('Chart settings', `<div class="tabs"><button data-tab="sym" class="on">Symbol</button><button data-tab="stat">Status line</button><button data-tab="sc">Scales</button><button data-tab="cv">Canvas</button><button data-tab="ab">About</button></div><div id="csb"></div>`, 'wide', '<button class="btn g" id="dsCancel">Cancel</button><button class="btn" id="csOk">Ok</button>');
+  const root = openModal('Chart settings', `<div class="tabs"><button data-tab="sym" class="on">Symbol</button><button data-tab="stat">Status line</button><button data-tab="sc">Scales</button><button data-tab="cv">Canvas</button><button data-tab="dt">Data</button><button data-tab="ab">About</button></div><div id="csb"></div>`, 'wide', '<button class="btn g" id="dsCancel">Cancel</button><button class="btn" id="csOk">Ok</button>');
   let tab = 'sym';
   const chk = (k, n) => `<label class="chk"><input type="checkbox" data-b="${k}" ${S.cfg[k] ? 'checked' : ''}>${n}</label>`;
   const body = () => {
@@ -267,9 +267,25 @@ function chartSettings() {
       stat: `<div class="fr"><label>Symbol</label><div class="ctl">${chk('legendVals', 'OHLC values')}</div></div>`,
       sc: `<div class="fr"><label>Price label</label><div class="ctl">${chk('countdown', 'Countdown to bar close')}</div></div>`,
       cv: `<div class="fr"><label>Background</label><div class="ctl">${swatch('bg', S.cfg.bg)}</div></div><div class="fr"><label>Grid lines</label><div class="ctl">${chk('grid', 'Show')}${swatch('gridColor', S.cfg.gridColor)}</div></div><div class="fr"><label>Favorites toolbar</label><div class="ctl"><label class="chk"><input type="checkbox" data-fb ${store.get('favBar', true) ? 'checked' : ''}>Show favorite drawing tools</label></div></div>`,
+      dt: `<p class="note">Spot Gold, Silver, Oil, forex and indices come from your broker account (XM demo), kept logged in on MetaApi's cloud. Crypto comes from Binance. Users install nothing else.</p>
+        <div class="fr"><label>Status</label><div class="ctl" id="mtStat">${MetaApiFeed.ok ? `<span style="color:#089981">● Connected — ${MetaApiFeed.symbols.length} symbols ${MetaApiFeed.direct() ? '(direct, region ' + esc(MetaApiFeed.region) + ')' : '(via data backend)'}</span>` : MetaApiFeed.configured() ? `<span style="color:#f23645">● Not connected: ${esc(MetaApiFeed.err || 'connecting…')}</span>` : '<span style="color:#787b86">● Not set up</span>'}</div></div>
+        <div class="fr"><label>Data backend URL</label><div class="ctl"><input type="text" id="mtPx" style="width:100%" placeholder="https://chartpro-data.yourname.workers.dev" value="${esc(MAPI.proxy)}"></div></div>
+        <details style="margin:6px 0"><summary class="note" style="cursor:pointer">Advanced: connect this computer directly with a MetaApi token</summary>
+        <div class="fr"><label>MetaApi account ID</label><div class="ctl"><input type="text" id="mtAcc" style="width:100%" value="${esc(MAPI.account)}"></div></div>
+        <div class="fr"><label>Access token</label><div class="ctl"><input type="password" id="mtTok" style="width:100%" value="${esc(MAPI.token)}"></div></div>
+        <div class="fr"><label>Region</label><div class="ctl"><select id="mtReg">${['', 'new-york', 'london', 'singapore'].map(r => `<option value="${r}" ${MAPI.region === r ? 'selected' : ''}>${r || 'Auto-detect'}</option>`).join('')}</select></div></div></details>
+        <button class="btn" id="mtConn" type="button">Connect</button>
+        <p class="note">The backend URL normally comes built into the app. The token stays on the backend and is never inside the app. Anything typed here is saved on this computer only.</p>`,
       ab: `<p>ChartPro${typeof APP_VERSION !== 'undefined' ? ' version ' + esc(APP_VERSION) : ''}</p><p class="note">Charts: crypto from Binance, Bybit, OKX and Coinbase (live). Futures, forex and indices (Gold GC1!, Silver SI1!, Oil CL1! …) come delayed, like TradingView without a paid data plan.</p><div id="aboutUpd"></div>`,
     }[tab];
     if (tab === 'ab' && typeof updSection === 'function') updSection(root.querySelector('#aboutUpd'));
+    if (tab === 'dt') root.querySelector('#mtConn').onclick = async () => {
+      const v = { proxy: root.querySelector('#mtPx').value.trim(), account: root.querySelector('#mtAcc').value.trim(), token: root.querySelector('#mtTok').value.trim(), region: root.querySelector('#mtReg').value };
+      store.set('mapi', v); Object.assign(MAPI, v); MetaApiFeed.region = v.region || 'new-york'; MetaApiFeed.ok = false;
+      root.querySelector('#mtStat').textContent = 'Connecting…';
+      const ok = await MetaApiFeed.connect(); body();
+      if (ok) { toast(`Broker charts connected: ${MetaApiFeed.symbols.length} symbols`, 's'); seedFromBroker(); renderWatchlist(); pollOtherTickers(); }
+    };
   };
   body();
   root.addEventListener('click', e => {
@@ -354,11 +370,11 @@ $('#wl').addEventListener('click', e => {
 $('#wlAdd').onclick = () => symbolSearch('', s => { if (!S.wl.includes(s)) { S.wl.push(s); saveWl(); } renderWatchlist(); pollOtherTickers(); });
 function renderDetails() {
   const s = S.symbol, p = S.prices[s] ?? (S.bars.length ? S.bars[S.bars.length - 1].close : null), c = S.changes[s], inf = S.info[s] || {}, m = S.meta[s] || {};
-  const abs = p != null && c != null ? p - p / (1 + c / 100) : null, cl = c >= 0 ? 'u' : 'd', isY = src(s) === 'YH';
-  $('#details').innerHTML = `<div class="nm">${logo(s)}${esc(disp(s))}<span style="color:var(--mut);font-weight:400;font-size:12px">${esc(exch(s))}</span></div><div class="sub">${esc(descOf(s))}${isY ? ' · Delayed data' : ''}</div>
+  const abs = p != null && c != null ? p - p / (1 + c / 100) : null, cl = c >= 0 ? 'u' : 'd', isY = src(s) === 'YH', isDay = isY || src(s) === 'MT';
+  $('#details').innerHTML = `<div class="nm">${logo(s)}${esc(disp(s))}<span style="color:var(--mut);font-weight:400;font-size:12px">${esc(exch(s) || CAT_LABEL[catOf(s)] || '')}</span></div><div class="sub">${esc(descOf(s))}${isY ? ' · Delayed data' : ''}</div>
     <div class="big">${p != null ? esc(fmtP(p)) : '—'}<small style="color:${c >= 0 ? '#089981' : '#f23645'}">${abs != null ? (abs >= 0 ? '+' : '') + fmtP(abs) + ' ' : ''}${c != null ? (c >= 0 ? '+' : '') + c.toFixed(2) + '%' : ''}</small></div>
     ${isY && m.open != null ? `<div style="font-size:12px;margin-top:4px"><span class="dot" style="background:${m.open ? '#089981' : '#787b86'}"></span>${m.open ? 'Market open' : 'Market closed'}</div>` : ''}
-    <div class="g"><span>${isY ? "Day's high" : '24h high'}</span><b>${inf.hi != null ? esc(fmtP(inf.hi)) : '—'}</b><span>${isY ? "Day's low" : '24h low'}</span><b>${inf.lo != null ? esc(fmtP(inf.lo)) : '—'}</b>${inf.qv ? `<span>24h volume</span><b>${fmtN(inf.qv)}</b>` : ''}</div>`;
+    <div class="g"><span>${isDay ? "Day's high" : '24h high'}</span><b>${inf.hi != null ? esc(fmtP(inf.hi)) : '—'}</b><span>${isDay ? "Day's low" : '24h low'}</span><b>${inf.lo != null ? esc(fmtP(inf.lo)) : '—'}</b>${inf.qv ? `<span>24h volume</span><b>${fmtN(inf.qv)}</b>` : ''}</div>`;
 }
 function renderAlerts() {
   $('#alList').innerHTML = (S.alerts.length ? S.alerts.map(a => `<div class="tl"><span class="sw" style="background:#ff9800"></span><span class="nm" data-go="${esc(a.symbol)}">${esc(disp(a.symbol))} crossing ${esc(fmtP(a.price))}</span><button data-ra="${a.id}" title="Delete">${BIN}</button></div>`).join('') : '<div class="empty">No alerts. Press "Alert" in the top bar (Alt+A), then drag the orange line to your price.</div>') +
@@ -441,9 +457,28 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => { draw(); placeLegends(); });
 
 // ------------------------------------------------------------------ start
+// put the broker's spot symbols (XAUUSD, XAGUSD, USOIL, EURUSD…) at the top of the watchlist the first time it connects
+function seedFromBroker(atStart) {
+  if (!MetaApiFeed.ok || store.get('mtSeed', false)) return;
+  const want = { metals: ['XAUUSD', 'XAGUSD', 'XPTUSD', 'XPDUSD', 'COPPER'], energy: ['USOIL', 'UKOIL', 'NATGAS'], forex: ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF'], indices: ['US30', 'US500', 'US100', 'GER40'] };
+  const add = [];
+  for (const c in want) for (const n of want[c]) { const m = MetaApiFeed.symbols.filter(x => x.name === n).sort((a, b) => a.t.length - b.t.length)[0]; if (m) add.push('MT:' + m.t); }
+  if (!add.length) return;
+  const covered = new Set(add.map(catOf));
+  S.wl = add.concat(S.wl.filter(s => !add.includes(s) && !(src(s) === 'YH' && covered.has(catOf(s))))); saveWl(); store.set('mtSeed', true);
+  const gold = add.find(s => disp(s) === 'XAUUSD');
+  if (gold && src(S.symbol) === 'YH' && covered.has(catOf(S.symbol))) { if (atStart) S.symbol = gold; else loadSymbol(gold); }
+}
+async function connectBroker(atStart) {
+  if (!MetaApiFeed.configured()) return;
+  try { await Promise.race([MetaApiFeed.connect(), new Promise(r => setTimeout(r, 9000))]); } catch (e) {}
+  if (MetaApiFeed.ok) { seedFromBroker(atStart); renderWatchlist(); }
+}
 (async function init() {
   renderTools(); renderFavBar(); renderTopbar(); renderWatchlist(); renderAlerts(); openPanel(); setTool(D.cursor);
-  if (!FEEDS[src(S.symbol)]) S.symbol = 'YH:GC=F';
+  await connectBroker(true);
+  if (!FEEDS[src(S.symbol)] || (src(S.symbol) === 'MT' && !MetaApiFeed.ok)) S.symbol = 'YH:GC=F';
+  setInterval(() => { if (MetaApiFeed.configured() && !MetaApiFeed.ok) connectBroker(false); }, 60000);
   Binance.loadSymbols().then(() => { updateWatchlist(); renderDetails(); startTickers(); }).catch(() => toast('Binance is not reachable from this network.', 'e'));
   await loadSymbol(S.symbol, S.tf);
   pollOtherTickers(); setInterval(pollOtherTickers, 15000);

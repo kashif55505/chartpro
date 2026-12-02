@@ -3,6 +3,7 @@
 Sirf analysis ka software hai. Koi account jorna nahi padta.
 
 ## Markets
+- **Spot (XM demo, live):** XAUUSD Gold, XAGUSD Silver, USOIL, UKOIL, NATGAS, forex, indices (US30, US500…), stocks. Users ko kuch install ya login nahi karna.
 - **Futures (bina account, ~10 min delayed, TradingView ki tarah):**
   - Metals: Gold GC1!, Silver SI1!, Copper HG1!, Platinum PL1!, Palladium PA1!
   - Energy: Crude Oil CL1!, Brent BZ1!, Natural Gas NG1!, Gasoline, Heating Oil
@@ -51,3 +52,34 @@ Chart par koi bhi letter type karein (jaise `gold`, `gc`, `oil`, `btc`) to symbo
 
 ## Updates
 Naya version aane par upar hara **Update** button aata hai. Click karein, phir **Restart to update** dabayen.
+
+## XM spot charts ka setup (sirf owner, ek dafa)
+ChartPro ka token app ke andar nahi hota. Wo ek chhote free backend (Cloudflare Worker) par rehta hai, aur app sirf us ka link jaanti hai.
+
+**1. MetaApi**
+- https://app.metaapi.cloud par account banayen.
+- Accounts mein **Add account** karein aur XM demo daalein (MT5 ya MT4). Investor (read-only) password behtar hai.
+- Status **Connected** hone ka intezaar karein.
+- Account card se ye do cheezein note karein:
+  - **Account access token**
+  - **Account ID**
+  - **Region** (jaise `london`)
+
+**2. Cloudflare Worker (free)**
+- https://dash.cloudflare.com par account banayen.
+- **Workers & Pages** → **Create** → **Create Worker** dabayen. Naam `chartpro-data` rakhen aur **Deploy** dabayen.
+- **Edit code** dabayen. Wahan ka saara code mita kar is repository ki `worker/worker.js` ka code paste karein, phir **Deploy** dabayen.
+- Worker → **Settings** → **Variables and Secrets** mein ye teen add karein, phir **Deploy** dabayen:
+  - `METAAPI_TOKEN` (Secret): token
+  - `METAAPI_ACCOUNT_ID` (Secret): account ID
+  - `METAAPI_REGION` (Text): region
+- Browser mein `https://chartpro-data.<aapka-naam>.workers.dev/status` kholen. Wahan `"configured":true` aana chahiye.
+
+**3. GitHub**
+- Repository → **Settings** → **Secrets and variables** → **Actions** → **Variables** tab → **New repository variable**
+  - Name: `DATA_BACKEND`
+  - Value: worker ka link (jaise `https://chartpro-data.xyz.workers.dev`)
+- Agla version release hote hi har install mein XM charts khud aa jayenge.
+- Jab tak naya version na aaye: Chart settings → **Data** mein link paste kar ke **Connect** dabayen.
+
+**Note:** worker ka link jis ke paas bhi ho, wo us se sirf chart ka data le sakta hai. Orders, trading aur account ki maloomat worker rok deta hai.

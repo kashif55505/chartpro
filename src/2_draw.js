@@ -368,11 +368,26 @@ function axisMarks(d) {
   }
 }
 // labels on the price axis for horizontal lines (always visible, like TradingView)
+// price labels on the price axis for drawings (always visible): horizontal lines like TradingView, and the
+// anchor prices of trend lines, rays, channels, rectangles, fibs, patterns… in the drawing's own colour
+const NO_AXIS = new Set(['brush', 'hl', 'text', 'emoji', 'atext', 'anote', 'note', 'comment', 'pin', 'signpost', 'callout', 'table', 'image', 'post', 'idea', 'vline', 'drange', 'fibtime', 'cyclic', 'timecyc', 'avwap', 'frvp', 'avp', 'barspat', 'ghost', 'airange', 'long', 'short']);
 function axisLabels() {
-  if (D.hide) return;
+  if (D.hide || S.cfg.axisLabels === false) return;
+  const used = [];
+  const label = (y, p, col, o) => {
+    if (y == null || y < 0 || y > G.PH) return; const yy = o + y;
+    if (used.some(u => Math.abs(u - yy) < 18)) return; used.push(yy);
+    ctx.fillStyle = col; ctx.fillRect(G.PW, yy - 10, G.W - G.PW, 20); ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillText(PS && PS !== main ? (+p).toFixed(2) : fmt(p), G.PW + 6, yy + .5);
+  };
   for (const d of D.list) {
-    if (d.hidden || D.sel === d || dPane(d) !== 0) continue;
-    if (['hline', 'hray', 'crossl'].includes(d.type)) { const y = p2y(d.pts[0].p); if (y == null || y < 0 || y > G.PH) continue; ctx.fillStyle = d.color; ctx.fillRect(G.PW, y - 10, G.W - G.PW, 20); ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textBaseline = 'middle'; ctx.fillText(fmt(d.pts[0].p), G.PW + 6, y + .5); }
+    if (d.hidden || isSel(d) || NO_AXIS.has(d.type) || (EXT[d.type] && EXT[d.type].screen)) continue;
+    const k = dPane(d); if (k < 0) continue;
+    withPane(k, () => {
+      const o = k ? G.P[k].top : 0, col = toHex(d.color || '#2962ff');
+      const prices = d.type === 'channel' ? [d.pts[0].p, d.pts[1] && d.pts[1].p, d.pts[0].p + (d.off || 0), d.pts[1] && d.pts[1].p + (d.off || 0)] : d.pts.map(q => q.p);
+      for (const p of prices) if (p != null && isFinite(p)) label(p2y(p), p, col, o);
+    });
   }
 }
 // countdown to bar close under the last-price label

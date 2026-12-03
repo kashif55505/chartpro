@@ -190,6 +190,9 @@ function allSymbols() {
   for (const k in FEEDS) for (const x of (FEEDS[k].symbols || [])) { const full = k + ':' + x.t; out.push({ full, name: k === 'YH' ? x.name : disp(full), desc: k === 'YH' ? x.desc : (x.desc || ''), cat: catOf(full), ex: exch(full), src: k }); }
   return out;
 }
+// most-used symbols first in search: Gold (OANDA), Bitcoin, Ethereum, Oil (OANDA), Silver (OANDA), then the big coins
+const TOP_SYMBOLS = [['MT', 'XAUUSD'], ['BINANCE', 'BTCUSDT'], ['BINANCE', 'ETHUSDT'], ['MT', 'USOIL'], ['MT', 'XAGUSD'], ['MT', 'UKOIL'], ['BINANCE', 'SOLUSDT'], ['BINANCE', 'XRPUSDT'], ['BINANCE', 'BNBUSDT'], ['BINANCE', 'DOGEUSDT'], ['MT', 'EURUSD'], ['MT', 'GBPUSD'], ['MT', 'USDJPY']];
+const topRank = x => { const i = TOP_SYMBOLS.findIndex(([sr, n]) => x.src === sr && x.name === n); return i < 0 ? 999 : i; };
 function symbolSearch(prefill = '', onPick = s => loadSymbol(s)) {
   const root = openModal('Symbol search', `<input class="srch" id="sq" placeholder="Search — e.g. XAUUSD, GOLD, OIL, BTC, EURUSD" autocomplete="off" value="${esc(prefill)}"><div class="chips">${SRCH_CATS.map(([k, n]) => `<button class="chip" data-c="${k}">${n}</button>`).join('')}</div><div id="sres" style="min-height:300px"></div>`);
   const q = root.querySelector('#sq'); let sel = 0, res = [];
@@ -198,7 +201,8 @@ function symbolSearch(prefill = '', onPick = s => loadSymbol(s)) {
     root.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.c === srchCat));
     const order = Object.keys(FEEDS);
     res = allSymbols().filter(x => (srchCat === 'all' || (srchCat === 'fut' ? x.src === 'YH' && x.name.endsWith('1!') : x.cat === srchCat || (srchCat === 'metals' && x.cat === 'agri' && x.src === 'YH'))) && (!v || x.name.includes(v) || x.desc.toUpperCase().includes(v) || tick(x.full).toUpperCase().includes(v)));
-    if (v) res.sort((a, b) => (b.name === v) - (a.name === v) || (b.name.startsWith(v) - a.name.startsWith(v)) || (b.desc.toUpperCase().startsWith(v) - a.desc.toUpperCase().startsWith(v)) || (b.name === v + 'USDT') - (a.name === v + 'USDT') || order.indexOf(a.src) - order.indexOf(b.src) || a.name.length - b.name.length);
+    res.sort((a, b) => topRank(a) - topRank(b) || (v ? 0 : order.indexOf(a.src) - order.indexOf(b.src)));
+    if (v) res.sort((a, b) => topRank(a) - topRank(b) || (b.name === v) - (a.name === v) || (b.name.startsWith(v) - a.name.startsWith(v)) || (b.desc.toUpperCase().startsWith(v) - a.desc.toUpperCase().startsWith(v)) || (b.name === v + 'USDT') - (a.name === v + 'USDT') || order.indexOf(a.src) - order.indexOf(b.src) || a.name.length - b.name.length);
     res = res.slice(0, 150); sel = 0;
     root.querySelector('#sres').innerHTML = res.length ? res.map((x, i) => `<div class="sr ${i === sel ? 'on' : ''}" data-s="${esc(x.full)}">${logo(x.full)}<div><b>${esc(x.name)}</b> <small>${esc(x.desc)}</small></div><span class="ex">${esc(x.src === 'MT' ? ({ forex: 'forex', metals: 'spot', energy: 'spot', indices: 'index cfd', stocks: 'stock cfd', crypto: 'crypto cfd', agri: 'cfd' }[x.cat] || '') : x.src === 'YH' ? (x.cat === 'forex' ? 'forex' : x.cat === 'indices' ? 'index' : 'futures · delayed') : x.desc.split(' · ')[0].toLowerCase())}</span><span class="ex"><b>${esc(x.ex)}</b></span></div>`).join('') : '<div class="empty">No symbols match your criteria</div>';
   };
@@ -267,7 +271,7 @@ function chartSettings() {
     root.querySelector('#csb').innerHTML = {
       sym: `<div class="fr"><label>Candles</label><div class="ctl">Up ${swatch('up', S.cfg.up)} Down ${swatch('dn', S.cfg.dn)}</div></div><div class="fr"><label>Volume</label><div class="ctl">${chk('vol', 'Show volume')}</div></div>`,
       stat: `<div class="fr"><label>Symbol</label><div class="ctl">${chk('legendVals', 'OHLC values')}</div></div>`,
-      sc: `<div class="fr"><label>Price label</label><div class="ctl">${chk('countdown', 'Countdown to bar close')}</div></div>`,
+      sc: `<div class="fr"><label>Price label</label><div class="ctl">${chk('countdown', 'Countdown to bar close')}</div></div><div class="fr"><label>Drawings</label><div class="ctl">${chk('axisLabels', 'Show drawing prices on the price scale')}</div></div>`,
       cv: `<div class="fr"><label>Chart theme</label><div class="ctl"><select data-theme>${[['light', 'Light (white)'], ['dark', 'Dark']].map(([v, n]) => `<option value="${v}" ${S.cfg.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div><div class="fr"><label>Background</label><div class="ctl">${swatch('bg', S.cfg.bg)}</div></div><div class="fr"><label>Grid lines</label><div class="ctl">${chk('grid', 'Show')}${swatch('gridColor', S.cfg.gridColor)}</div></div><div class="fr"><label>Favorites toolbar</label><div class="ctl"><label class="chk"><input type="checkbox" data-fb ${store.get('favBar', true) ? 'checked' : ''}>Show favorite drawing tools</label></div></div>`,
       dt: `<p class="note">XAUUSD, XAGUSD, oil, forex and indices come from the broker account (XM demo) running in MetaTrader 5 on one always-on computer with ChartPro Agent. Crypto comes from Binance. Users install nothing else and never need the broker login.</p>
         <div class="fr"><label>Status</label><div class="ctl" id="mtStat">${MetaApiFeed.ok ? `<span style="color:#089981">● Connected — ${MetaApiFeed.symbols.length} symbols${MetaApiFeed.info && MetaApiFeed.info.server ? ' · ' + esc(MetaApiFeed.info.server) : ''}</span>` : MetaApiFeed.configured() ? `<span style="color:#f23645">● Not connected: ${esc(MetaApiFeed.err || 'connecting…')}</span>` : '<span style="color:#787b86">● Not set up</span>'}</div></div>

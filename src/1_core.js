@@ -35,7 +35,7 @@ const THEMES = {
   light: { bg: '#ffffff', grid: '#f0f3fa', text: '#131722', border: '#e0e3eb', cross: '#9598a1', crossLbl: '#131722', ctx: '#131722', draw: '#131722' },
   dark: { bg: '#0f0f0f', grid: '#1c1f26', text: '#d1d4dc', border: '#2a2e39', cross: '#9598a1', crossLbl: '#363a45', ctx: '#d1d4dc', draw: '#ffffff' },
 };
-const CFG_DEFAULT = { theme: 'light', up: '#089981', dn: '#f23645', bg: '#ffffff', grid: true, gridColor: '#f0f3fa', vol: false, countdown: true, watermark: false, legendVals: true };
+const CFG_DEFAULT = { theme: 'light', up: '#089981', dn: '#f23645', bg: '#ffffff', grid: true, gridColor: '#f0f3fa', vol: false, countdown: true, axisLabels: true, watermark: false, legendVals: true };
 S.cfg = Object.assign({}, CFG_DEFAULT, store.get('cfg', {}));
 // 1.5.0: start with a clean chart — no volume and no indicators until the user adds them (then remembered)
 // 1.5.5: white chart by default (dark stays available in Settings)

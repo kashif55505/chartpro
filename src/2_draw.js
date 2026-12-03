@@ -211,7 +211,7 @@ function geo(d) {
     case 'hray': g.segs.push([a[0], a[1], G.PW + 10, a[1]]); break;
     case 'vline': g.segs.push([a[0], 0, a[0], G.taTop]); g.handles = [[a[0], G.PH / 2]]; break;
     case 'crossl': g.segs.push([-10, a[1], G.PW + 10, a[1]], [a[0], 0, a[0], G.taTop]); break;
-    case 'rect': case 'dprange': g.boxes.push([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]); g.handles.push([a[0], b[1]], [b[0], a[1]]); break;
+    case 'rect': case 'dprange': g.boxes.push([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]); g.handles.push([a[0], b[1]], [b[0], a[1]]); if (d.type === 'rect') { const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; g.handles.push([a[0], my], [b[0], my], [mx, a[1]], [mx, b[1]]); } break;   // corners + middle of each side
     case 'drange': g.boxes.push([Math.min(a[0], b[0]), 0, Math.abs(b[0] - a[0]), G.PH]); g.handles = [[a[0], G.PH / 2], [b[0], G.PH / 2]]; break;
     case 'prange': g.boxes.push([0, Math.min(a[1], b[1]), G.PW, Math.abs(b[1] - a[1])]); g.handles = [[G.PW / 2 - 40, a[1]], [G.PW / 2 - 40, b[1]]]; break;
     case 'circle': { const r = Math.hypot(b[0] - a[0], b[1] - a[1]); g.circle = [a[0], a[1], r]; break; }
@@ -232,7 +232,7 @@ function geo(d) {
     case 'long': case 'short': {
       const ye = a[1], yt = b[1], ys = p2y(d.pts[2].p), x1 = a[0], x2 = b[0];
       g.boxes.push([Math.min(x1, x2), Math.min(ye, yt, ys), Math.abs(x2 - x1), Math.max(ye, yt, ys) - Math.min(ye, yt, ys)]);
-      g.handles = [[x1, ye], [x1, yt], [x1, ys], [x2, ye]]; Object.assign(g, { ye, yt, ys, x1, x2 }); break;   // entry, target, stop, width
+      g.handles = [[x1, ye], [x1, yt], [x1, ys], [x2, ye], [x1, ye], [x2, yt], [x2, ys]]; Object.assign(g, { ye, yt, ys, x1, x2 }); break;   // entry, target, stop, width, (left edge), and the two right corners
     }
     case 'brush': case 'hl': for (let i = 1; i < P.length; i++) g.segs.push([...P[i - 1], ...P[i]]); g.handles = []; break;
     case 'text': case 'emoji': { ctx.font = font(d.size, d.bold, d.italic); const lines = (d.text || 'Text').split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)); g.boxes.push([a[0] - 2, a[1] - d.size, w + 4, lines.length * (d.size + 4) + 2]); g.handles = []; break; }
@@ -251,8 +251,8 @@ function hitDrawing(d, x, y) {
     const xl = Math.min(g.x1, g.x2), xr = Math.max(g.x1, g.x2), yTop = Math.min(g.yt, g.ys), yBot = Math.max(g.yt, g.ys), inX = x >= xl - 4 && x <= xr + 4, inY = y >= yTop - 4 && y <= yBot + 4;
     if (inY && Math.abs(x - (g.x2 >= g.x1 ? xr : xl)) <= 5) return { h: 3 };
     if (inY && Math.abs(x - (g.x2 >= g.x1 ? xl : xr)) <= 5) return { h: 4 };
-    if (inX && Math.abs(y - g.yt) <= 5) return { h: 1 };
-    if (inX && Math.abs(y - g.ys) <= 5) return { h: 2 };
+    if (inX && Math.abs(y - g.yt) <= 5) return { h: 1, side: true };
+    if (inX && Math.abs(y - g.ys) <= 5) return { h: 2, side: true };
   }
   const tol = Math.max(5, (d.width || 1) / 2 + 3);
   for (const s of g.segs) if (distSeg(x, y, ...s) < tol) return { h: -1 };
@@ -497,7 +497,7 @@ function renderTools() {
   let h = '';
   TOOL_GROUPS.forEach(g => {
     if (g.hidden) return;
-    const cur = g.id === 'g_cursor' ? D.cursor : g.id === 'g_shape' ? 'brush' : (D.last[g.id] && TOOL[D.last[g.id]] && TOOL[D.last[g.id]].g === g.id ? D.last[g.id] : g.tools[0][0]);
+    const cur = g.id === 'g_cursor' ? D.cursor : (D.last[g.id] && TOOL[D.last[g.id]] && TOOL[D.last[g.id]].g === g.id ? D.last[g.id] : g.id === 'g_shape' ? 'rect' : g.tools[0][0]);   // shapes show Rectangle until another shape is used
     const active = g.tools.some(t => t[0] === D.tool) ? D.tool : cur;
     h += btn(active, ICON[active], TOOL[active].name + (TOOL[active].key ? ` (${TOOL[active].key.replace(/ /g, '')})` : ''), g.tools.some(t => t[0] === D.tool), g.id, g.tip || (g.id === 'g_cursor' ? 'Cursors' : ''));
     if (g.id === 'g_emoji') h += '<hr>';
@@ -586,6 +586,7 @@ function iconPicker(x, y, tab = store.get('iconTab', 'Emojis')) {
 // favorites floating toolbar — same tools TradingView shows by default; star/unstar in any tool menu,
 // drag a button to reorder, right-click a button to remove it, drag the grip to move the bar
 const FAV_DEFAULT = ['trend', 'angle', 'regr', 'forecast', 'rect', 'brush', 'prange', 'barspat', 'text', 'info', 'long', 'short', 'arc', 'curve', 'path', 'ellipse'];
+if (!store.get('shapeRect178', false)) { if (D.last.g_shape === 'brush') { delete D.last.g_shape; store.set('lastTool', D.last); } store.set('shapeRect178', true); }   // Rectangle shown on the sidebar
 if (!store.get('favs150', false)) { const old = store.get('favs', null); if (!old || old.join() === 'trend,hline,fib,rect,long,text') { D.favs = FAV_DEFAULT.slice(); store.set('favs', D.favs); } store.set('favs150', true); }
 let favDragId = null;
 function renderFavBar() {
@@ -873,7 +874,7 @@ function onDown(e) {
     else if (!isSel(d)) select(d);
     if (d.locked || D.lockAll) return;
     const group = h.h < 0 ? selected().filter(x => x !== d && !x.locked && !(EXT[x.type] && EXT[x.type].screen)) : [];
-    D.drag = { d, h: h.h, start: withPane(dPane(d), () => ptAt(x, y - topOf(d), false)), sx: x, sy: y, orig: JSON.parse(JSON.stringify(d)), moved: false, snap: JSON.stringify(D.list), ctrl, wasSel: D.sel, group: group.map(g => [g, JSON.parse(JSON.stringify(g))]) };
+    D.drag = { d, h: h.h, side: !!h.side, start: withPane(dPane(d), () => ptAt(x, y - topOf(d), false)), sx: x, sy: y, orig: JSON.parse(JSON.stringify(d)), moved: false, snap: JSON.stringify(D.list), ctrl, wasSel: D.sel, group: group.map(g => [g, JSON.parse(JSON.stringify(g))]) };
     chart.applyOptions({ handleScroll: false, handleScale: false });
   } else if (D.sel) { D.sel = null; D.multi = []; showDtb(); draw(); renderTree && renderTree(); }
 }
@@ -940,13 +941,18 @@ function onMoveIn(e, x, y) {
     else if (d.type === 'long' || d.type === 'short') {
       const o = orig.pts;
       if (h === 0) { const dp0 = pt.p - o[0].p; d.pts[0] = { t: pt.t, p: pt.p }; d.pts[2].t = pt.t; d.pts[1].p = o[1].p + dp0; d.pts[2].p = o[2].p + dp0; d.pts[1].t = l2t(Math.round(t2l(o[1].t) + t2l(pt.t) - t2l(o[0].t))); } // entry moves the whole position
-      else if (h === 1) { const lng = d.type === 'long'; d.pts[1].p = lng ? Math.max(pt.p, o[0].p) : Math.min(pt.p, o[0].p); }               // target stays on its side
-      else if (h === 2) { const lng = d.type === 'long'; d.pts[2].p = lng ? Math.min(pt.p, o[0].p) : Math.max(pt.p, o[0].p); }               // stop stays on its side
-      else if (h === 3) { if (t2l(pt.t) > t2l(d.pts[0].t)) d.pts[1].t = pt.t; }                                                          // right side: width
-      else if (h === 4) { if (t2l(pt.t) < t2l(d.pts[1].t)) { d.pts[0].t = pt.t; d.pts[2].t = pt.t; } }                                    // left side: start
+      const lng = d.type === 'long';
+      const tgt = () => { d.pts[1].p = lng ? Math.max(pt.p, o[0].p) : Math.min(pt.p, o[0].p); };              // target stays on its side
+      const stp = () => { d.pts[2].p = lng ? Math.min(pt.p, o[0].p) : Math.max(pt.p, o[0].p); };              // stop stays on its side
+      const right = () => { if (t2l(pt.t) > t2l(d.pts[0].t)) d.pts[1].t = pt.t; };                            // width
+      const left = () => { if (t2l(pt.t) < t2l(d.pts[1].t)) { d.pts[0].t = pt.t; d.pts[2].t = pt.t; } };    // start
+      // corners resize both ways (price + time), sides resize one way, like TradingView
+      if (h === 1) { tgt(); if (!D.drag.side) left(); } else if (h === 2) { stp(); if (!D.drag.side) left(); }
+      else if (h === 3) right(); else if (h === 4) left();
+      else if (h === 5) { tgt(); right(); } else if (h === 6) { stp(); right(); }
     }
     else if (d.type === 'channel' && h === 2) d.off = orig.off + dp;
-    else if ((d.type === 'rect' || d.type === 'dprange') && h >= 2) { if (h === 2) { d.pts[0].t = pt.t; d.pts[1].p = pt.p; } else { d.pts[1].t = pt.t; d.pts[0].p = pt.p; } }
+    else if ((d.type === 'rect' || d.type === 'dprange') && h >= 2) { if (h === 2) { d.pts[0].t = pt.t; d.pts[1].p = pt.p; } else if (h === 3) { d.pts[1].t = pt.t; d.pts[0].p = pt.p; } else if (h === 4) d.pts[0].t = pt.t; else if (h === 5) d.pts[1].t = pt.t; else if (h === 6) d.pts[0].p = pt.p; else if (h === 7) d.pts[1].p = pt.p; }
     else if (d.type === 'hline') d.pts[0].p = pt.p;
     else if (d.type === 'vline' || d.type === 'drange') d.pts[h].t = pt.t;
     else if (d.type === 'prange') d.pts[h].p = pt.p;
@@ -955,7 +961,7 @@ function onMoveIn(e, x, y) {
   }
   if (hoverRAF) return; hoverRAF = requestAnimationFrame(() => {
     hoverRAF = 0; geom(); if (paneAt(x, y) < 0) { area.style.cursor = ''; return; }
-    if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); const nh = h && h.d ? h.d : null; if (nh !== D.hover) { D.hover = nh; draw(); } area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? (h.d && (h.d.type === 'long' || h.d.type === 'short') ? ['move', 'ns-resize', 'ns-resize', 'ew-resize', 'ew-resize'][h.h] : 'move') : h.h === -2 ? 'ns-resize' : 'pointer') : cursorCss(D.tool); }
+    if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); const nh = h && h.d ? h.d : null; if (nh !== D.hover) { D.hover = nh; draw(); } area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? (h.d && (h.d.type === 'long' || h.d.type === 'short') ? (h.side ? 'ns-resize' : ['move', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ew-resize', 'nesw-resize', 'nwse-resize'][h.h]) : 'move') : h.h === -2 ? 'ns-resize' : 'pointer') : cursorCss(D.tool); }
   });
 }
 function onUp(e) {

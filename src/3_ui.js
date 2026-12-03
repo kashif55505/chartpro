@@ -343,7 +343,7 @@ function renderWatchlist() {
     const list = groups[c]; if (!list) continue;
     h += `<div class="wlg" data-g="${c}">${wlCol[c] ? '▸' : '▾'} ${CAT_LABEL[c]}</div>`;
     if (wlCol[c]) continue;
-    h += list.map(s => `<div class="wli ${s === S.symbol ? 'on' : ''}" data-s="${esc(s)}" title="${esc(descOf(s))}"><span class="s">${logo(s)}<b>${esc(disp(s))}</b></span><span class="n" data-p></span><span class="n" data-ch></span><span class="n" data-c></span><button class="x" data-rm title="Remove">✕</button></div>`).join('');
+    h += list.map(s => `<div class="wli ${s === S.symbol ? 'on' : ''}" data-s="${esc(s)}" title="${esc(descOf(s))}"><span class="s">${logo(s)}<b>${esc(disp(s))}</b>${src(s) === 'MT' ? '<i class="otag">OANDA</i>' : ''}</span><span class="n" data-p></span><span class="n" data-ch></span><span class="n" data-c></span><button class="x" data-rm title="Remove">✕</button></div>`).join('');
   }
   $('#wl').innerHTML = h || '<div class="empty">Your watchlist is empty — press ＋</div>';
   updateWatchlist();

@@ -1,7 +1,7 @@
 {
   "name": "chartpro",
-  "productName": "ChartPro",
-  "version": "1.5.7",
+  "productName": "Gurleen Trader",
+  "version": "1.6.0",
   "description": "TradingView-style charts and analysis for commodities, forex and crypto",
   "author": "kashif55505",
   "license": "UNLICENSED",
@@ -24,8 +24,8 @@
   },
   "build": {
     "appId": "com.kashif55505.chartpro",
-    "productName": "ChartPro",
-    "copyright": "ChartPro",
+    "productName": "Gurleen Trader",
+    "copyright": "Gurleen Trader",
     "files": [
       "main.js",
       "preload.js",
@@ -34,7 +34,7 @@
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": "build/icon.png",
-      "artifactName": "ChartPro-Setup-${version}.${ext}"
+      "artifactName": "Gurleen-Trader-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -42,7 +42,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ChartPro"
+      "shortcutName": "Gurleen Trader"
     },
     "publish": [
       { "provider": "github", "owner": "kashif55505", "repo": "chartpro", "releaseType": "release" }

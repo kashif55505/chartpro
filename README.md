@@ -1,4 +1,4 @@
-# ChartPro
+# Gurleen Trader (pehle ChartPro)
 
 Ye TradingView jaisa analysis software hai, Windows ke liye. Koi account jorna nahi padta.
 - **Charts:** Gold, Silver, Oil, Gas, Copper, Corn waghera ke futures (GC1!, SI1!, CL1!…), forex, indices aur saare crypto coins.

@@ -444,8 +444,8 @@ def('post', { icon: '<rect x="4" y="4" width="20" height="20" rx="3"/><path d="M
   geo(d, P, g) { const tb = textBox({ ...d, text: d.text || 'Post' }, 0, 0, 0); const [x, y] = P[0], w = Math.max(180, tb.w + 24), h = tb.h + 44; g.cb = [x, y - h, w, h]; g.boxes.push(g.cb); g.tb = tb; g.handles = [P[0]]; },
   draw(d, g) {
     const [bx, by, w, h] = g.cb; ctx.fillStyle = '#fff'; ctx.strokeStyle = D.sel === d ? '#2962ff' : '#d1d4dc'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.beginPath(); ctx.roundRect(bx, by, w, h, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#131722'; ctx.beginPath(); ctx.arc(bx + 18, by + 18, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = font(10, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('CP', bx + 18, by + 18.5); ctx.textAlign = 'left';
-    ctx.fillStyle = '#131722'; ctx.font = font(12, true); ctx.fillText('ChartPro', bx + 34, by + 14); ctx.fillStyle = '#787b86'; ctx.font = font(11); ctx.fillText(disp(S.symbol) + ' · ' + S.tf, bx + 34, by + 27);
+    ctx.fillStyle = '#131722'; ctx.beginPath(); ctx.arc(bx + 18, by + 18, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = font(10, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('GT', bx + 18, by + 18.5); ctx.textAlign = 'left';
+    ctx.fillStyle = '#131722'; ctx.font = font(12, true); ctx.fillText('Gurleen Trader', bx + 34, by + 14); ctx.fillStyle = '#787b86'; ctx.font = font(11); ctx.fillText(disp(S.symbol) + ' · ' + S.tf, bx + 34, by + 27);
     drawLines(g.tb.lines.map(l => l || ' '), bx + 12, by + 36, g.tb.lh, d.text ? '#131722' : '#9598a1', d);
   },
 });

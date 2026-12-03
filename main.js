@@ -2,6 +2,9 @@
 const { app, BrowserWindow, ipcMain, shell, session } = require('electron');
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
+// The app was called ChartPro before: keep using the same data folder so drawings, watchlist and settings survive the rename
+app.setPath('userData', require('path').join(app.getPath('appData'), 'ChartPro'));
+if (process.platform === 'win32') app.setAppUserModelId('com.kashif55505.chartpro');
 
 // Market-data hosts that don't send CORS headers for desktop pages.
 // The app adds them so charts load directly — no local server needed for crypto.
@@ -18,7 +21,7 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 900, minHeight: 600,
-    backgroundColor: '#131722', title: 'ChartPro', autoHideMenuBar: true, show: false,
+    backgroundColor: '#131722', title: 'Gurleen Trader', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'app', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

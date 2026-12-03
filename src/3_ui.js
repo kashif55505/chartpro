@@ -19,7 +19,7 @@ async function loadSymbol(sym, tf = S.tf, keepView) {
   chart.priceScale('right').applyOptions({ autoScale: true }); $('#autoBtn').classList.add('on');
   loadDrawings(); renderLegends(); renderWatchlist(); renderDetails(); renderAlerts();
   if (n) S.prices[sym] = S.prices[sym] ?? S.bars[n - 1].close;
-  document.title = `${disp(sym)} ${n ? fmt(S.bars[n - 1].close) : ''} · ChartPro`;
+  document.title = `${disp(sym)} ${n ? fmt(S.bars[n - 1].close) : ''} · Gurleen Trader`;
   S.unsub = feedOf(sym).subscribe(tick(sym), tf, onBar, (ok, how) => setConn(ok, how));
   draw();
 }
@@ -31,7 +31,7 @@ function onBar(b) {
   updateIndicatorsLast();
   if (src(S.symbol) !== 'YH') priceTick(S.symbol, b.close, true); else { S.prices[S.symbol] = S.prices[S.symbol] ?? b.close; priceTick(S.symbol, b.close, true); }
   if (!legendHover) renderLegends();
-  document.title = `${disp(S.symbol)} ${fmt(b.close)} · ChartPro`;
+  document.title = `${disp(S.symbol)} ${fmt(b.close)} · Gurleen Trader`;
 }
 ts.subscribeVisibleLogicalRangeChange(r => { if (r && r.from < 25 && !S.loadingMore && !S.noMore && S.bars.length >= 50) loadMore(); });
 async function loadMore() {
@@ -62,7 +62,7 @@ function priceTick(sym, px, isMain) {
     if (prev != null && ((prev < a.price && px >= a.price) || (prev > a.price && px <= a.price))) {
       S.alerts = S.alerts.filter(x => x !== a); S.alertLog.unshift({ ...a, hit: Date.now(), px });
       toast(`⏰ ${disp(sym)} crossed ${fmt(a.price)} (now ${fmtP(px)})`, 's'); beep(); saveAlerts();
-      try { if (window.Notification && Notification.permission === 'granted') new Notification('ChartPro alert', { body: `${disp(sym)} crossed ${fmtP(a.price)}` }); } catch (e) {}
+      try { if (window.Notification && Notification.permission === 'granted') new Notification('Gurleen Trader alert', { body: `${disp(sym)} crossed ${fmtP(a.price)}` }); } catch (e) {}
     } else a.last = px;
   }
   lastPx[sym] = px;
@@ -273,7 +273,7 @@ function chartSettings() {
         <div class="fr"><label>Status</label><div class="ctl" id="mtStat">${MetaApiFeed.ok ? `<span style="color:#089981">● Connected — ${MetaApiFeed.symbols.length} symbols${MetaApiFeed.info && MetaApiFeed.info.server ? ' · ' + esc(MetaApiFeed.info.server) : ''}</span>` : MetaApiFeed.configured() ? `<span style="color:#f23645">● Not connected: ${esc(MetaApiFeed.err || 'connecting…')}</span>` : '<span style="color:#787b86">● Not set up</span>'}</div></div>
         <div class="fr"><label>Relay address</label><div class="ctl"><input type="text" id="mtPx" style="width:100%" placeholder="https://xxxx.bot-keep.xyz" value="${esc(MAPI.proxy)}"><button class="btn" id="mtConn" type="button">Connect</button></div></div>
         <p class="note">The relay address normally comes built into the app. Anything typed here is saved on this computer only.</p>`,
-      ab: `<p>ChartPro${typeof APP_VERSION !== 'undefined' ? ' version ' + esc(APP_VERSION) : ''}</p><p class="note">Charts: crypto from Binance, Bybit, OKX and Coinbase (live). Futures, forex and indices (Gold GC1!, Silver SI1!, Oil CL1! …) come delayed, like TradingView without a paid data plan.</p><div id="aboutUpd"></div>`,
+      ab: `<p>Gurleen Trader${typeof APP_VERSION !== 'undefined' ? ' version ' + esc(APP_VERSION) : ''}</p><p class="note">Charts: crypto from Binance, Bybit, OKX and Coinbase (live). Futures, forex and indices (Gold GC1!, Silver SI1!, Oil CL1! …) come delayed, like TradingView without a paid data plan.</p><div id="aboutUpd"></div>`,
     }[tab];
     if (tab === 'ab' && typeof updSection === 'function') updSection(root.querySelector('#aboutUpd'));
     if (tab === 'dt') root.querySelector('#mtConn').onclick = async () => {

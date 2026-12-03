@@ -76,6 +76,6 @@ jobs:
           V="${{ steps.v.outputs.version }}"
           ls dist
           gh release create "v$V" \
-            "dist/ChartPro-Setup-$V.exe" "dist/ChartPro-Setup-$V.exe.blockmap" dist/latest.yml agent-dist/ChartPro-Agent.exe \
-            --target "$GITHUB_SHA" --title "ChartPro $V" \
-            --notes "Download **ChartPro-Setup-$V.exe** and install it once. Installed apps update themselves from here. **ChartPro-Agent.exe** is only for the one always-on computer that runs MetaTrader 5."
+            "dist/Gurleen-Trader-Setup-$V.exe" "dist/Gurleen-Trader-Setup-$V.exe.blockmap" dist/latest.yml agent-dist/ChartPro-Agent.exe \
+            --target "$GITHUB_SHA" --title "Gurleen Trader $V" \
+            --notes "Download **Gurleen-Trader-Setup-$V.exe** and install it once. Installed apps update themselves from here. **ChartPro-Agent.exe** is only for the one always-on computer that runs MetaTrader 5."

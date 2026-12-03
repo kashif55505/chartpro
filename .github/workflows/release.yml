@@ -58,8 +58,8 @@ jobs:
       - name: Build ChartPro Agent (runs next to MetaTrader 5)
         if: steps.check.outputs.skip == 'false'
         run: |
-          pip install MetaTrader5 pyinstaller
-          pyinstaller --onefile --console --name ChartPro-Agent --distpath agent-dist server/chartpro_agent.py
+          pip install MetaTrader5 numpy pyinstaller
+          pyinstaller --onefile --console --name ChartPro-Agent --hidden-import numpy --collect-all numpy --collect-all MetaTrader5 --distpath agent-dist server/chartpro_agent.py
 
       - name: Build installer
         if: steps.check.outputs.skip == 'false'

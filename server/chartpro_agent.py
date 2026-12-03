@@ -8,6 +8,10 @@ login, never trades, and needs no open ports (it only makes outgoing connections
 First run asks for the relay address and key and saves them in agent.json next to this program.
 """
 import json
+try:
+    import numpy  # noqa: F401  (MetaTrader5 needs it; imported here so PyInstaller bundles it)
+except Exception:
+    pass
 import os
 import sys
 import threading

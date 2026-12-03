@@ -139,6 +139,7 @@ function openPen(open = !P.open) {
   renderBar(); placeBar(); paint();
 }
 window.openPen = openPen;
+window.inkPassThrough = () => { if (P.open && P.tool !== 'cursor') setInkTool('cursor'); };   // chart tools and screen ink never mix
 function setColor(c) { P.color = c; store.set('inkColor', c); if (P.tool === 'cursor' || P.tool === 'eraser') setInkTool('pen'); else renderBar(); }
 async function captureInk() {
   if (window.chartproApp && window.chartproApp.capture) { bar.style.visibility = 'hidden'; await new Promise(r => setTimeout(r, 80)); try { return await window.chartproApp.capture(); } finally { bar.style.visibility = ''; } }

@@ -73,24 +73,33 @@ function nearStroke(s, x, y, r) {
 }
 
 let erasing = null;
-layer.addEventListener('pointerdown', e => {
-  if (!P.open || e.button !== 0) return; e.preventDefault();
+// The ink layer never blocks the app: it only paints. Pen strokes start only on the chart area itself;
+// the top bar, sidebar, watchlist, toolbars, menus and buttons keep working while the pen is on.
+const UI_SEL = 'button,a,input,select,textarea,label,[role=button],[data-a],.menu,#dtb,#favBar,#penBar,#top,#tools,#panel,#legends,#textEdit,.inkText';
+const inkOn = () => P.open && P.tool !== 'cursor' && !P.hidden;
+function inkTarget(e) {
+  if (!inkOn() || e.button !== 0) return false;
+  if (P.board) return !e.target.closest('#penBar,.inkText');                  // whiteboard/blackboard covers the screen
+  const ch = document.getElementById('chartArea'); return !!(ch && ch.contains(e.target)) && !e.target.closest(UI_SEL);
+}
+document.addEventListener('pointerdown', e => {
+  if (!inkTarget(e)) return; e.preventDefault(); e.stopImmediatePropagation();
   const x = e.clientX, y = e.clientY;
   if (P.tool === 'text') return addText(x, y);
-  try { layer.setPointerCapture(e.pointerId); } catch (err) {}
   if (P.tool === 'eraser') { erasing = { before: P.strokes.slice(), hit: false }; eraseAt(x, y); return; }
   P.cur = { type: P.tool, color: P.color, size: P.size, pts: [[x, y], [x, y]] }; paint();
-});
-layer.addEventListener('pointermove', e => {
+}, true);
+['mousedown', 'click', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, e => { if (inkTarget(e) || (t === 'click' && (P.cur || erasing))) { e.stopImmediatePropagation(); if (t !== 'click') e.preventDefault(); } }, true));
+addEventListener('pointermove', e => {
   if (!P.open) return; const x = e.clientX, y = e.clientY;
-  if (erasing) return eraseAt(x, y);
-  if (!P.cur) return;
+  if (erasing) { e.stopImmediatePropagation(); return eraseAt(x, y); }
+  if (!P.cur) return; e.stopImmediatePropagation();
   if (P.cur.type === 'pen' || P.cur.type === 'hl') {
     if (e.shiftKey) P.cur.pts = [P.cur.pts[0], [x, y]];
     else { const l = P.cur.pts[P.cur.pts.length - 1]; if (Math.hypot(l[0] - x, l[1] - y) > 1.5) P.cur.pts.push([x, y]); }
   } else { let px = x, py = y; if (e.shiftKey && (P.cur.type === 'rect' || P.cur.type === 'ellipse')) { const a = P.cur.pts[0], d = Math.max(Math.abs(x - a[0]), Math.abs(y - a[1])); px = a[0] + Math.sign(x - a[0]) * d; py = a[1] + Math.sign(y - a[1]) * d; } P.cur.pts[1] = [px, py]; }
   paint();
-});
+}, true);
 function endStroke() {
   if (erasing) { if (erasing.hit) { P.redo = []; P.undoStack.push({ kind: 'set', before: erasing.before }); } erasing = null; return; }
   const s = P.cur; P.cur = null; if (!s) return;
@@ -98,7 +107,7 @@ function endStroke() {
   if (!(s.type === 'pen' || s.type === 'hl') && Math.hypot(b[0] - a[0], b[1] - a[1]) < 3) { paint(); return; }
   P.strokes.push(s); P.undoStack.push({ kind: 'add' }); P.redo = []; paint();
 }
-layer.addEventListener('pointerup', endStroke); layer.addEventListener('pointercancel', endStroke);
+addEventListener('pointerup', e => { if (P.cur || erasing) { e.stopImmediatePropagation(); endStroke(); } }, true); addEventListener('pointercancel', endStroke, true);
 function eraseAt(x, y) { const r = Math.max(6, P.size * 2); const keep = P.strokes.filter(s => !nearStroke(s, x, y, r)); if (keep.length !== P.strokes.length) { P.strokes = keep; erasing.hit = true; paint(); } }
 function addText(x, y) {
   const inp = document.createElement('textarea'); inp.className = 'inkText'; inp.rows = 1; inp.placeholder = 'Type, then Enter';
@@ -112,7 +121,7 @@ function undoInk() { const u = P.undoStack.pop(); if (!u) return; if (u.kind ===
 function redoInk() { const r = P.redo.pop(); if (!r) return; if (r.kind === 'add') { P.strokes.push(r.s); P.undoStack.push({ kind: 'add' }); } else { P.undoStack.push({ kind: 'set', before: P.strokes.slice() }); P.strokes = r.before; } paint(); }
 function clearInk() { if (!P.strokes.length) return; P.undoStack.push({ kind: 'set', before: P.strokes.slice() }); P.redo = []; P.strokes = []; paint(); }
 
-function setInkTool(t) { P.tool = t; if (P.hidden && t !== 'cursor') P.hidden = false; layer.classList.toggle('pass', t === 'cursor'); layer.style.cursor = t === 'eraser' ? 'cell' : t === 'text' ? 'text' : 'crosshair'; renderBar(); paint(); }
+function setInkTool(t) { P.tool = t; if (P.hidden && t !== 'cursor') P.hidden = false; if (P.open && t !== 'cursor') document.body.dataset.ink = t; else delete document.body.dataset.ink; renderBar(); paint(); }
 function renderBar() {
   const b = (id, icon, title, on, extra = '') => `<button data-p="${id}" class="${on ? 'on' : ''}" title="${esc(title)}">${icon}${extra}</button>`;
   bar.innerHTML = `<button class="pgrip" data-p="close" title="Drag to move · click to close">${IC.logo}</button>`
@@ -129,12 +138,12 @@ function renderBar() {
 }
 function placeBar() {
   if (!P.open) return; const pos = store.get('inkPos', null);
-  let x = pos ? pos[0] : 70, y = pos ? pos[1] : 60; x = Math.max(0, Math.min(x, innerWidth - bar.offsetWidth)); y = Math.max(0, Math.min(y, innerHeight - bar.offsetHeight));
+  let x = pos ? pos[0] : 70, y = pos ? pos[1] : 60; x = Math.max(0, Math.min(x, innerWidth - bar.offsetWidth)); y = Math.max(52, Math.min(y, innerHeight - bar.offsetHeight - 4));   // never over the top bar
   bar.style.left = Math.round(x) + 'px'; bar.style.top = Math.round(y) + 'px';
 }
 function openPen(open = !P.open) {
   P.open = open; if (bar.parentNode !== document.body) document.body.appendChild(bar);
-  bar.classList.toggle('hidden', !open); layer.classList.toggle('on', open);
+  bar.classList.toggle('hidden', !open); layer.classList.toggle('on', open); if (!open) delete document.body.dataset.ink;
   if (open) { sizeLayer(); setInkTool(P.tool === 'cursor' ? 'pen' : P.tool); } else { P.board = ''; document.querySelector('.inkText')?.remove(); }
   renderBar(); placeBar(); paint();
 }
@@ -178,6 +187,8 @@ document.addEventListener('keydown', e => {
   if (!P.open) return;
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  const busy = [...document.querySelectorAll('#modal:not(.hidden), .menu:not(.hidden), #textEdit:not(.hidden)')].some(el => el.getClientRects().length);
+  if (e.key === 'Escape' && busy) return;           // let the dialog / menu close first
   if (e.key === 'Escape') { stop(); return P.tool === 'cursor' ? openPen(false) : setInkTool('cursor'); }
   if (P.tool === 'cursor') return;                                    // cursor mode: the chart's own shortcuts work
   if (ctrl && k === 'z') { stop(); return e.shiftKey ? redoInk() : undoInk(); }

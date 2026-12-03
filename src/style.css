@@ -253,6 +253,7 @@ svg.ti{stroke-width:1;overflow:visible}
 
 .otag{font-style:normal;font-size:9px;font-weight:600;letter-spacing:.3px;color:#2962ff;background:#e3effd;border-radius:3px;padding:1px 4px;flex:none}
 #inkLayer{position:fixed;inset:0;width:100vw;height:100vh;z-index:60;display:none;touch-action:none}
-#inkLayer.on{display:block}#inkLayer.pass{pointer-events:none}
-#penBar{position:fixed;z-index:61}
+#inkLayer.on{display:block}#inkLayer{pointer-events:none}
+body[data-ink] #chartArea,body[data-ink] #chartArea canvas{cursor:crosshair!important}body[data-ink=eraser] #chartArea,body[data-ink=eraser] #chartArea canvas{cursor:cell!important}body[data-ink=text] #chartArea,body[data-ink=text] #chartArea canvas{cursor:text!important}
+#penBar{position:fixed;z-index:61;max-height:calc(100vh - 58px)}
 .inkText{position:fixed;z-index:62;min-width:160px;background:rgba(255,255,255,.9);border:1px dashed #2962ff;border-radius:4px;padding:2px 4px;font-weight:600;font-family:inherit;resize:none;outline:none;line-height:1.3}

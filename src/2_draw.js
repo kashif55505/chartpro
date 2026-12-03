@@ -56,6 +56,8 @@ const TOOL_GROUPS = [
   { id: 'g_old', hidden: true, tools: [['atext', 'Anchored text', 1], ['anote', 'Anchored note', 1]] },  // kept so old drawings still work
 ];
 const EXT = {}; // extra tools registered in 2b_tools.js
+// callout: the price it points at is shown automatically on top, the text (if any) under it
+const calloutLines = d => [...(d.showPrice === false ? [] : [fmt(d.pts[0].p)]), ...(d.text ? d.text.split('\n') : d.showPrice === false ? ['Text'] : [])];
 const TEXT_EDIT = new Set(['text', 'callout', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'table', 'post', 'idea']);
 const TOOL = {}; TOOL_GROUPS.forEach(g => g.tools.forEach(([id, name, n, key]) => TOOL[id] = { id, name, n, key, g: g.id }));
 const EMOJIS = ['🚀', '📈', '📉', '🔥', '⭐', '✅', '❌', '⚠️', '💰', '🎯', '👀', '🐂', '🐻', '💎', '⏰', '📌', '🙂', '😎', '😱', '🤔', '👍', '👎', '❤️', '⚡'];
@@ -234,7 +236,7 @@ function geo(d) {
     }
     case 'brush': case 'hl': for (let i = 1; i < P.length; i++) g.segs.push([...P[i - 1], ...P[i]]); g.handles = []; break;
     case 'text': case 'emoji': { ctx.font = font(d.size, d.bold, d.italic); const lines = (d.text || 'Text').split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)); g.boxes.push([a[0] - 2, a[1] - d.size, w + 4, lines.length * (d.size + 4) + 2]); g.handles = []; break; }
-    case 'callout': { ctx.font = font(d.size, d.bold, d.italic); const lines = (d.text || 'Text').split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 20, h = lines.length * (d.size + 5) + 14; g.cb = [b[0], b[1] - h / 2, w, h]; g.boxes.push(g.cb); g.segs.push([...a, b[0] + 10, b[1]]); break; }
+    case 'callout': { ctx.font = font(d.size, true, d.italic); const lines = calloutLines(d); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 20, h = lines.length * (d.size + 5) + 14; g.cb = [b[0], b[1] - h / 2, w, h]; g.boxes.push(g.cb); g.segs.push([...a, b[0] + 10, b[1]]); break; }
     case 'plabel': { ctx.font = font(d.size); const w = ctx.measureText(fmt(d.pts[0].p)).width + 16; g.cb = [a[0] + 12, a[1] - 26, w, 22]; g.boxes.push(g.cb); g.handles = [a]; break; }
     case 'arrowup': g.boxes.push([a[0] - 9, a[1], 18, 24]); break;
     case 'arrowdn': g.boxes.push([a[0] - 9, a[1] - 24, 18, 24]); break;
@@ -344,7 +346,7 @@ function drawOne(d, ghost) {
     }
     case 'brush': case 'hl': ctx.globalAlpha = d.type === 'hl' ? 0.45 : 1; ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.globalAlpha = 1; break;
     case 'text': case 'emoji': { ctx.font = font(d.size, d.bold, d.italic); ctx.fillStyle = d.color || TH().draw; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; (d.text || 'Text').split('\n').forEach((l, i) => ctx.fillText(l, P[0][0], P[0][1] + i * (d.size + 4))); if (D.sel === d) { ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeStyle = '#2962ff'; ctx.strokeRect(...g.boxes[0]); } break; }
-    case 'callout': { const [x, y, w, h] = g.cb; ctx.fillStyle = d.fill || '#2962ff'; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(x + 8, y + h / 2 - 6); ctx.lineTo(x + 8, y + h / 2 + 6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill(); ctx.font = font(d.size, d.bold, d.italic); ctx.fillStyle = d.color; ctx.textBaseline = 'middle'; (d.text || 'Text').split('\n').forEach((l, i) => ctx.fillText(l, x + 10, y + 7 + (d.size + 5) * i + (d.size + 5) / 2)); break; }
+    case 'callout': { const [x, y, w, h] = g.cb; ctx.fillStyle = d.fill || '#2962ff'; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(x + 8, y + h / 2 - 6); ctx.lineTo(x + 8, y + h / 2 + 6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill(); ctx.fillStyle = d.color; ctx.textBaseline = 'middle'; calloutLines(d).forEach((l, i) => { ctx.font = font(d.size, d.bold || (i === 0 && !d.showPrice === false), d.italic); ctx.fillText(l, x + 10, y + 7 + (d.size + 5) * i + (d.size + 5) / 2); }); break; }
     case 'plabel': { const [x, y, w, h] = g.cb; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(x + 6, y + h - 2); ctx.lineTo(x + 14, y + h); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill(); ctx.font = font(d.size); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(fmt(d.pts[0].p), x + 8, y + h / 2); break; }
     case 'arrowup': case 'arrowdn': { const [x, y] = P[0], s = d.type === 'arrowup' ? 1 : -1; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 9, y + s * 10); ctx.lineTo(x + 4, y + s * 10); ctx.lineTo(x + 4, y + s * 24); ctx.lineTo(x - 4, y + s * 24); ctx.lineTo(x - 4, y + s * 10); ctx.lineTo(x - 9, y + s * 10); ctx.closePath(); ctx.fill(); if (d.text) { ctx.font = font(d.size); ctx.textAlign = 'center'; ctx.textBaseline = s > 0 ? 'top' : 'bottom'; ctx.fillText(d.text, x, y + s * 28); ctx.textAlign = 'left'; } break; }
     case 'flag': { const [x, y] = P[0]; ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.setLineDash([]); line([x, y, x, y - 26]); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + 18, y - 26); ctx.lineTo(x + 13, y - 20.5); ctx.lineTo(x + 18, y - 15); ctx.lineTo(x, y - 15); ctx.closePath(); ctx.fill(); if (d.text) { ctx.font = font(d.size); ctx.textBaseline = 'middle'; ctx.fillText(d.text, x + 22, y - 20); } break; }
@@ -777,6 +779,7 @@ function drawingSettings(d) {
     if (tab === 'Style') {
       if (!['text', 'emoji', 'callout', 'atext', 'note', 'anote', 'comment', 'pin'].includes(d.type)) h += `<div class="fr"><label>${['long', 'short'].includes(d.type) ? 'Lines' : 'Line'}</label><div class="ctl">${swatch('color', d.color)}<select data-k="width">${[1, 2, 3, 4].map(w => `<option value="${w}" ${d.width == w ? 'selected' : ''}>${w}px</option>`).join('')}${d.type === 'hl' ? `<option value="${d.width}" selected>${d.width}px</option>` : ''}</select><select data-k="dash">${['Solid', 'Dashed', 'Dotted'].map((n, i) => `<option value="${i}" ${(d.dash || 0) == i ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
       if (d.fill !== undefined && !['long', 'short'].includes(d.type)) h += `<div class="fr"><label>Background</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="fillOn" ${d.fill ? 'checked' : ''}></label>${swatch('fill', d.fill || 'rgba(41,98,255,0.15)')}</div></div>`;
+      if (d.type === 'callout') h += `<div class="fr"><label>Price</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="showPrice" ${d.showPrice !== false ? 'checked' : ''}>Show price</label></div></div>`;
       if (['trend', 'info', 'angle', 'channel', 'arrow'].includes(d.type) || d.type === 'ray' || d.type === 'ext') h += `<div class="fr"><label>Extend</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="extL" ${d.extL ? 'checked' : ''}>Left</label><label class="chk"><input type="checkbox" data-b="extR" ${d.extR ? 'checked' : ''}>Right</label></div></div>`;
       if (d.levels) {
         h += `<div class="fr"><label>Options</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="labels" ${d.labels !== false ? 'checked' : ''}>Show prices &amp; levels</label><label class="chk"><input type="checkbox" data-b="extR" ${d.extR ? 'checked' : ''}>Extend lines right</label></div></div>`;
@@ -822,7 +825,7 @@ function editText(d) {
   const [x, y0] = g.cb ? [g.cb[0], g.cb[1]] : g.handles[0] || withPane(dPane(d), () => [t2x(d.pts[0].t), p2y(d.pts[0].p)]), y = y0 + topOf(d);
   inp.classList.remove('hidden'); inp.value = d.text || ''; inp.style.left = Math.min(x, G.PW - 250) + 'px'; inp.style.top = Math.max(4, y - 44) + 'px'; setTimeout(() => inp.focus(), 0);
   const done = ok => { inp.onkeydown = inp.onblur = null; inp.blur(); inp.classList.add('hidden'); const v = inp.value.trim();
-    if (ok && (v || !['text', 'atext'].includes(d.type))) { pushUndo(); d.text = v || (['callout', 'comment', 'signpost'].includes(d.type) ? 'Text' : ''); if (!D.list.includes(d)) D.list.push(d); saveDrawings(); select(d); }
+    if (ok && (v || !['text', 'atext'].includes(d.type))) { pushUndo(); d.text = v || (['comment', 'signpost'].includes(d.type) || (d.type === 'callout' && d.showPrice === false) ? 'Text' : ''); if (!D.list.includes(d)) D.list.push(d); saveDrawings(); select(d); }
     else if (!D.list.includes(d)) { D.sel = null; showDtb(); } draw(); };
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
   inp.onblur = () => done(true);

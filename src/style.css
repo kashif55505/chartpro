@@ -198,3 +198,19 @@ kbd{background:var(--hov);border:1px solid #d1d4dc;border-bottom-width:2px;borde
 .toast.e{border-color:var(--dn)}.toast.s{border-color:var(--up)}
 .upd{background:var(--up)!important;color:#fff!important;font-weight:600}
 @media(max-width:900px){#panel{width:260px}}
+
+.updPanel{display:flex;gap:16px;align-items:center}
+.updPanel img{width:56px;height:56px;border-radius:12px}
+.updInfo{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.updInfo b{font-size:16px;font-weight:600}
+.updStat{font-size:13px;margin-top:4px;min-height:18px}
+.updBar{height:6px;border-radius:3px;background:#e0e3eb;overflow:hidden;margin-top:6px}
+.updBar i{display:block;height:100%;width:0;background:var(--ac);border-radius:3px;transition:width .3s}
+.updBar i.indet{width:35%;animation:updIndet 1.2s ease-in-out infinite}
+@keyframes updIndet{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.btn.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.updOverlay{position:fixed;inset:0;z-index:100;background:rgba(19,23,34,.55);display:grid;place-items:center;-webkit-font-smoothing:antialiased}
+.updCard{background:#fff;border-radius:12px;padding:28px 34px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:340px;box-shadow:0 12px 40px rgba(0,0,0,.3);color:#131722}
+.updCard img{width:64px;height:64px;border-radius:14px;margin-bottom:6px}
+.updCard b{font-size:17px;font-weight:600}.updCard span{color:#6a6d78;font-size:13px}
+.updCard .updBar{width:100%;margin-top:10px}

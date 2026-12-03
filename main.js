@@ -66,5 +66,5 @@ ipcMain.handle('update-check', async () => {
   try { await autoUpdater.checkForUpdates(); } catch (e) { send('error', { message: String(e.message || e).split('\n')[0] }); }
 });
 ipcMain.handle('update-download', async () => { try { await autoUpdater.downloadUpdate(); } catch (e) { send('error', { message: String(e.message || e).split('\n')[0] }); } });
-ipcMain.handle('update-install', () => { setImmediate(() => autoUpdater.quitAndInstall(false, true)); });
+ipcMain.handle('update-install', () => { setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
 ipcMain.handle('open-folder', () => shell.openPath(process.resourcesPath));

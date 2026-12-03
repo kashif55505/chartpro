@@ -65,10 +65,11 @@ const LINE_TYPES = ['trend', 'ray', 'info', 'ext', 'angle', 'hline', 'hray', 'vl
 const FILL_TYPES = ['rect', 'circle', 'tri3', 'channel', 'xabcd', 'callout', 'drange', 'prange', 'dprange'];
 const TEXT_TYPES = ['text', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'emoji', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'pnote'];
 
+const STYLE_KEYS = ['color', 'width', 'dash', 'fill', 'tcolor', 'size', 'bold', 'italic', 'extL', 'extR'];
 const D = {
   tool: 'cross', cursor: store.get('cursor', 'cross'), list: [], sel: null, multi: [], trail: [], mouse: null, snapInd: store.get('snapInd', false), longTip: store.get('longTip', true), lockInd: false, rmLocked: store.get('rmLocked', true), creating: null, drag: null, measure: null, zoomBox: null,
   magnet: store.get('magnet', 0), stay: false, lockAll: false, hide: false, hideInd: false, undo: [], redo: [],
-  last: store.get('lastTool', {}), favs: store.get('favs', ['trend', 'hline', 'fib', 'rect', 'long', 'text']), clip: null,
+  last: store.get('lastTool', {}), defs: store.get('toolDefs', {}), favs: store.get('favs', ['trend', 'hline', 'fib', 'rect', 'long', 'text']), clip: null,
 };
 const ov = $('#ov'), ctx = ov.getContext('2d'), area = $('#chartArea'), chartEl = $('#chart');
 
@@ -155,6 +156,7 @@ function box(x, y, text, bg, fg = '#fff', align = 'left', valign = 'middle', pad
 function newDrawing(type, pt) {
   const d = { id: uid(), type, pts: [{ ...pt }], color: '#2962ff', width: 2, dash: 0, z: Date.now() };
   if (['hline', 'hray', 'vline', 'crossl'].includes(type)) d.width = 1;
+  if (['trend', 'ray', 'info', 'ext', 'angle'].includes(type)) { d.color = TH().draw; d.width = 1; d.tcolor = '#2962ff'; d.size = 14; }
   if (type === 'ray') d.extR = true;
   if (type === 'ext') { d.extL = true; d.extR = true; }
   if (FILL_TYPES.includes(type)) d.fill = 'rgba(41,98,255,0.15)';
@@ -177,6 +179,7 @@ function newDrawing(type, pt) {
   }
   if (type === 'channel') d.off = 0;
   if (EXT[type] && EXT[type].init) EXT[type].init(d, pt);
+  const def = D.defs[type]; if (def) for (const k of STYLE_KEYS) if (def[k] !== undefined) d[k] = JSON.parse(JSON.stringify(def[k]));   // last style used for this tool, like TradingView
   return d;
 }
 const nPts = type => TOOL[type] ? TOOL[type].n : 2;
@@ -240,8 +243,8 @@ function geo(d) {
   return g;
 }
 function hitDrawing(d, x, y) {
-  if (d.hidden) return null; const g = geo(d); if (!g) return null;
-  if (D.sel === d) for (let i = 0; i < g.handles.length; i++) if (Math.hypot(g.handles[i][0] - x, g.handles[i][1] - y) < 8) return { h: i };
+  if (d.hidden || !visibleNow(d)) return null; const g = geo(d); if (!g) return null;
+  if (!d.locked) for (let i = 0; i < g.handles.length; i++) if (Math.hypot(g.handles[i][0] - x, g.handles[i][1] - y) < (D.sel === d ? 8 : 6)) return { h: i };
   if ((d.type === 'long' || d.type === 'short') && D.sel === d) {           // drag any side of the box to resize it
     const xl = Math.min(g.x1, g.x2), xr = Math.max(g.x1, g.x2), yTop = Math.min(g.yt, g.ys), yBot = Math.max(g.yt, g.ys), inX = x >= xl - 4 && x <= xr + 4, inY = y >= yTop - 4 && y <= yBot + 4;
     if (inY && Math.abs(x - (g.x2 >= g.x1 ? xr : xl)) <= 5) return { h: 3 };
@@ -269,7 +272,15 @@ function hitAny(x, y) {
 // ---------------------------------------------------------------- rendering
 function line(s) { ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); }
 function arrowHead(x1, y1, x2, y2, sz, col) { const an = Math.atan2(y2 - y1, x2 - x1); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - sz * Math.cos(an - .4), y2 - sz * Math.sin(an - .4)); ctx.lineTo(x2 - sz * Math.cos(an + .4), y2 - sz * Math.sin(an + .4)); ctx.closePath(); ctx.fill(); }
+// text written on a line (TradingView: Text tab of a trend line), drawn along the line above it
+function lineText(d, P) {
+  if (!d.text || !P || !P[1]) return; const [a, b] = P[0][0] <= P[1][0] ? [P[0], P[1]] : [P[1], P[0]];
+  const an = Math.atan2(b[1] - a[1], b[0] - a[0]); ctx.save(); ctx.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.rotate(an);
+  ctx.font = font(d.size || 14, d.bold, d.italic); ctx.fillStyle = d.tcolor || '#2962ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(d.text, 0, -4); ctx.restore();
+}
+const visibleNow = d => !d.tfs || d.tfs.includes(S.tf);
 function drawOne(d, ghost) {
+  if (!ghost && !visibleNow(d)) return;
   const g = geo(d); if (!g) return;
   const c = d.color || '#2962ff', P = g.raw || g.handles;
   ctx.save();
@@ -277,7 +288,7 @@ function drawOne(d, ghost) {
   ctx.strokeStyle = c; ctx.lineWidth = d.width || 1; ctx.setLineDash(DASH[d.dash || 0]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const fillPoly = (pts, col) => { if (!col) return; ctx.fillStyle = col; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); };
   if (EXT[d.type]) EXT[d.type].draw(d, g, g.raw || P, fillPoly); else switch (d.type) {
-    case 'trend': case 'ray': case 'ext': case 'hray': case 'vline': case 'crossl': case 'hline': g.segs.forEach(line); break;
+    case 'trend': case 'ray': case 'ext': case 'hray': case 'vline': case 'crossl': case 'hline': g.segs.forEach(line); lineText(d, P); break;
     case 'arrow': line(g.segs[0]); arrowHead(...g.segs[0], 8 + (d.width || 1) * 2, c); break;
     case 'info': case 'angle': {
       line(g.segs[0]); const [a, b] = [d.pts[0], d.pts[1]]; const [ax, ay] = [t2x(a.t), p2y(a.p)], [bx, by] = [t2x(b.t), p2y(b.p)];
@@ -378,7 +389,7 @@ function axisLabels() {
     ctx.fillText(PS && PS !== main ? (+p).toFixed(2) : fmt(p), G.PW + 6, yy + .5);
   };
   for (const d of D.list) {
-    if (d.hidden || isSel(d) || NO_AXIS.has(d.type) || (EXT[d.type] && EXT[d.type].screen)) continue;
+    if (d.hidden || isSel(d) || !visibleNow(d) || NO_AXIS.has(d.type) || (EXT[d.type] && EXT[d.type].screen)) continue;
     const k = dPane(d); if (k < 0) continue;
     withPane(k, () => {
       const o = k ? G.P[k].top : 0, col = toHex(d.color || '#2962ff');
@@ -630,20 +641,33 @@ function colorMenu(x, y, cur, onPick, withAlpha = true) {
     const s = e.target.closest('[data-c]'); if (!s) return; cur = alpha === 1 ? s.dataset.c : rgbaA(s.dataset.c, alpha); m.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === s)); onPick(cur);
   });
 }
+if (!ICON.textc) ICON.textc = I('<path d="M7 7h14M14 7v15M10 22h8"/>');
+const DTB_IC = {
+  tpl: I('<rect x="5" y="5" width="7" height="7" rx="1"/><rect x="16" y="5" width="7" height="7" rx="1"/><rect x="5" y="16" width="7" height="7" rx="1"/><path d="M19.5 16v7M16 19.5h7"/>'),
+  alert: I('<circle cx="13" cy="15" r="7.5"/><path d="M13 11v4l2.5 1.5M5 6l3-2.5M21 6l-3-2.5M22 19v6M19 22h6"/>'),
+};
+const LINE_TEXT = ['trend', 'ray', 'ext', 'info', 'angle'];
 function showDtb() {
   const t = $('#dtb'), d = D.sel;
   if (!d || D.hide) { t.classList.add('hidden'); return; }
   const lineCol = !TEXT_TYPES.includes(d.type) || ['plabel', 'arrowup', 'arrowdn', 'flag', 'signpost', 'pnote'].includes(d.type);
-  const hasW = !['text', 'emoji', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'long', 'short', 'atext', 'note', 'anote', 'comment', 'pin', 'signpost', 'barspat', 'frvp'].includes(d.type);
-  const hasText = TEXT_EDIT.has(d.type);
+  const hasW = !['text', 'emoji', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'long', 'short', 'atext', 'note', 'anote', 'comment', 'pin', 'signpost', 'barspat', 'frvp', 'avp', 'table', 'image', 'post', 'idea'].includes(d.type);
+  const hasText = TEXT_EDIT.has(d.type), lineText = LINE_TEXT.includes(d.type);
+  const dashSvg = ['none', '5 3', '1.5 3'][d.dash || 0];
   t.innerHTML = `<button class="grip" title="Drag">${ICON.grip}</button>` +
-    (lineCol ? `<button data-a="color" title="Line color"><span class="clr">${ICON.pencil}<i style="background:${d.color}"></i></span></button>` : '') +
+    `<button data-a="tpl" title="Templates">${DTB_IC.tpl}</button>` +
+    (lineCol ? `<button data-a="color" title="Line tool colors"><span class="clr">${ICON.pencil}<i style="background:${d.color}"></i></span></button>` : '') +
     (d.fill && !['long', 'short'].includes(d.type) ? `<button data-a="fill" title="Background color"><span class="clr">${ICON.bucket}<i style="background:${d.fill}"></i></span></button>` : '') +
-    (hasText ? `<button data-a="tcolor" title="Text color"><span class="clr">${ICON.textc}<i style="background:${d.color}"></i></span></button><button data-a="size" title="Font size">${d.size}</button>` : '') +
-    (hasW ? `<button data-a="width" title="Line width"><svg viewBox="0 0 28 28" style="width:22px"><path d="M4 14h20" stroke-width="${Math.min(d.width, 4)}"/></svg>${d.width}px</button><button data-a="dash" title="Line style"><svg viewBox="0 0 28 28"><path d="M3 14h22" stroke-width="2" stroke-dasharray="${['none', '5 3', '1.5 3'][d.dash || 0]}"/></svg></button>` : '') +
-    `<span class="sep"></span><button data-a="settings" title="Settings">${ICON.gear}</button><button data-a="lock" title="${d.locked ? 'Unlock' : 'Lock'}" class="${d.locked ? 'on' : ''}">${d.locked ? ICON.lockall : ICON.unlock}</button><button data-a="del" title="Remove (Del)">${ICON.trash}</button><button data-a="more" title="More">${ICON.more}</button>`;
+    (hasText || lineText ? `<button data-a="${lineText ? 'ltext' : 'tcolor'}" title="${lineText ? 'Text' : 'Text color'}"><span class="clr">${ICON.textc}<i style="background:${lineText ? (d.tcolor || '#2962ff') : d.color}"></i></span></button>` : '') +
+    (hasText ? `<button data-a="size" title="Font size">${d.size}</button>` : '') +
+    (hasW ? `<button data-a="width" title="Line width"><svg viewBox="0 0 28 28" style="width:22px"><path d="M4 14h20" stroke-width="${Math.min(d.width || 1, 4)}"/></svg>${d.width || 1}px</button><button data-a="dash" title="Line style"><svg viewBox="0 0 28 28"><path d="M3 14h22" stroke-width="2" stroke-dasharray="${dashSvg}"/></svg></button>` : '') +
+    `<span class="sep"></span><button data-a="settings" title="Settings">${ICON.gear}</button>` +
+    `<button data-a="alert" title="Add alert">${DTB_IC.alert}</button>` +
+    `<button data-a="lock" title="${d.locked ? 'Unlock' : 'Lock'}" class="${d.locked ? 'on' : ''}">${d.locked ? ICON.lockall : ICON.unlock}</button><button data-a="del" title="Remove (Del)">${ICON.trash}</button><button data-a="more" title="More">${ICON.more}</button>`;
   t.classList.remove('hidden'); positionDtb(true);
 }
+// remember the style the user gives a tool, so the next drawing of that tool looks the same (TradingView does this)
+function rememberStyle(d) { const o = {}; for (const k of STYLE_KEYS) if (d[k] !== undefined) o[k] = JSON.parse(JSON.stringify(d[k])); D.defs[d.type] = o; store.set('toolDefs', D.defs); }
 function positionDtb(force) {
   const t = $('#dtb'); if (t.classList.contains('hidden')) return;
   const pos = store.get('dtbPos', null), W = area.clientWidth;
@@ -653,31 +677,74 @@ function positionDtb(force) {
 dragEl($('#dtb'), '.grip', 'dtbPos');
 $('#dtb').addEventListener('click', e => {
   const b = e.target.closest('[data-a]'), d = D.sel; if (!b || !d) return; const r = b.getBoundingClientRect(), a = b.dataset.a;
-  const set = (k, v, live) => { if (!live) pushUndo(); d[k] = v; saveDrawings(); draw(); if (!live) showDtb(); };
-  if (a === 'color' || a === 'tcolor') colorMenu(r.left, r.bottom + 6, d.color, (c, live) => { d.color = c; saveDrawings(); draw(); const i = b.querySelector('i'); if (i) i.style.background = c; }, a === 'color');
-  if (a === 'fill') colorMenu(r.left, r.bottom + 6, d.fill, c => { d.fill = c; saveDrawings(); draw(); const i = b.querySelector('i'); if (i) i.style.background = c; });
+  const set = (k, v, live) => { if (!live) pushUndo(); d[k] = v; saveDrawings(); rememberStyle(d); draw(); if (!live) showDtb(); };
+  const swatchFix = (c) => { const i = b.querySelector('i'); if (i) i.style.background = c; };
+  if (a === 'color' || a === 'tcolor') colorMenu(r.left, r.bottom + 6, d.color, c => { d.color = c; saveDrawings(); rememberStyle(d); draw(); swatchFix(c); }, a === 'color');
+  if (a === 'fill') colorMenu(r.left, r.bottom + 6, d.fill, c => { d.fill = c; saveDrawings(); rememberStyle(d); draw(); swatchFix(c); });
+  if (a === 'ltext') openMenu(`<div class="mi" data-v="edit">${ICON.textc}<span>${d.text ? 'Edit text' : 'Add text'}</span></div><div class="mi" data-v="col"><span class="clr" style="margin-left:6px"><i style="position:static;display:inline-block;width:16px;height:16px;border-radius:3px;background:${d.tcolor || '#2962ff'}"></i></span><span>Text color</span></div>${d.text ? `<div class="mi" data-v="rm">${ICON.trash}<span>Remove text</span></div>` : ''}`, r.left, r.bottom + 6, ev => {
+    const it = ev.target.closest('[data-v]'); if (!it) return; closeMenu();
+    if (it.dataset.v === 'edit') editText(d);
+    if (it.dataset.v === 'rm') set('text', '');
+    if (it.dataset.v === 'col') colorMenu(r.left, r.bottom + 6, d.tcolor || '#2962ff', c => { d.tcolor = c; saveDrawings(); rememberStyle(d); draw(); swatchFix(c); }, false);
+  });
   if (a === 'width') openMenu([1, 2, 3, 4].map(w => `<div class="lw ${d.width == w ? 'on' : ''}" data-w="${w}"><i style="height:${w}px"></i>${w}px</div>`).join(''), r.left, r.bottom + 6, ev => { const it = ev.target.closest('[data-w]'); if (!it) return; set('width', +it.dataset.w); closeMenu(); });
   if (a === 'dash') openMenu(['Line', 'Dashed line', 'Dotted line'].map((n, i) => `<div class="lw ${(d.dash || 0) == i ? 'on' : ''}" data-s="${i}"><svg viewBox="0 0 60 4" style="width:60px;height:4px"><path d="M0 2h60" stroke-width="2" stroke-dasharray="${['none', '6 4', '1.5 4'][i]}"/></svg>${n}</div>`).join(''), r.left, r.bottom + 6, ev => { const it = ev.target.closest('[data-s]'); if (!it) return; set('dash', +it.dataset.s); closeMenu(); });
   if (a === 'size') openMenu([10, 11, 12, 14, 16, 20, 24, 28, 32, 40].map(s => `<div class="mi ${d.size == s ? 'act' : ''}" data-z="${s}">${s}</div>`).join(''), r.left, r.bottom + 6, ev => { const it = ev.target.closest('[data-z]'); if (!it) return; set('size', +it.dataset.z); closeMenu(); });
+  if (a === 'tpl') openMenu(`<div class="mh">Template</div><div class="mi" data-v="save">${ICON.favtb}<span>Save as default for ${esc(TOOL[d.type] ? TOOL[d.type].name : d.type)}</span></div><div class="mi" data-v="apply">${ICON.clone}<span>Apply default</span></div><div class="mi" data-v="reset">${ICON.trash}<span>Reset to factory default</span></div>`, r.left, r.bottom + 6, ev => {
+    const it = ev.target.closest('[data-v]'); if (!it) return; closeMenu(); const v = it.dataset.v;
+    if (v === 'save') { rememberStyle(d); toast('Saved as the default style'); }
+    if (v === 'apply' && D.defs[d.type]) { pushUndo(); Object.assign(d, JSON.parse(JSON.stringify(D.defs[d.type]))); saveDrawings(); draw(); showDtb(); }
+    if (v === 'reset') { delete D.defs[d.type]; store.set('toolDefs', D.defs); pushUndo(); const f = newDrawing(d.type, d.pts[0]); for (const k of STYLE_KEYS) if (f[k] !== undefined) d[k] = f[k]; else delete d[k]; saveDrawings(); draw(); showDtb(); }
+  });
   if (a === 'settings') drawingSettings(d);
+  if (a === 'alert') { const p = drawingPriceNow(d); if (p == null) toast('This drawing has no price to alert on', 'e'); else if (typeof addAlert === 'function') addAlert(p); }
   if (a === 'lock') { set('locked', !d.locked); }
   if (a === 'del') removeDrawing(d);
   if (a === 'more') drawingMenu(d, r.left, r.bottom + 6);
 });
-function drawingMenu(d, x, y) {
-  openMenu(`<div class="mi" data-m="settings">${ICON.gear}Settings…</div><div class="msep"></div>
-    <div class="mi" data-m="clone">${ICON.clone}Clone<span class="k">Ctrl+Drag</span></div><div class="mi" data-m="copy">${ICON.clone}Copy<span class="k">Ctrl+C</span></div>
-    <div class="mi" data-m="lock">${d.locked ? ICON.unlock : ICON.lockall}${d.locked ? 'Unlock' : 'Lock'}</div><div class="mi" data-m="hide">${ICON.eyeoff}Hide</div>
-    <div class="mi" data-m="front">${ICON.more}Bring to front</div><div class="mi" data-m="back">${ICON.more}Send to back</div><div class="msep"></div>
-    <div class="mi danger" data-m="del">${ICON.trash}Remove<span class="k">Del</span></div>`, x, y, e => {
-    const it = e.target.closest('[data-m]'); if (!it) return; const m = it.dataset.m; closeMenu();
-    if (m === 'settings') drawingSettings(d); if (m === 'clone') cloneDrawing(d); if (m === 'copy') { D.clip = JSON.parse(JSON.stringify(d)); toast('Drawing copied — Ctrl+V to paste'); }
-    if (m === 'lock') { pushUndo(); d.locked = !d.locked; saveDrawings(); showDtb(); }
-    if (m === 'hide') { pushUndo(); d.hidden = true; D.sel = null; saveDrawings(); showDtb(); }
-    if (m === 'front' || m === 'back') { pushUndo(); const zs = D.list.map(x => x.z || 0); d.z = m === 'front' ? Math.max(...zs) + 1 : Math.min(...zs) - 1; saveDrawings(); }
-    if (m === 'del') removeDrawing(d); draw();
-  });
+// price of a drawing at the latest bar (lines are extended to it), used for "Add alert"
+function drawingPriceNow(d) {
+  const pts = d.pts || []; if (!pts.length) return null;
+  if (pts.length === 1 || ['hline', 'hray', 'crossl', 'plabel', 'pnote'].includes(d.type)) return pts[0].p;
+  if (LINE_TEXT.includes(d.type) || d.type === 'arrow') { const la = t2l(pts[0].t), lb = t2l(pts[1].t), ln = S.bars.length - 1; return lb === la ? pts[1].p : pts[0].p + (pts[1].p - pts[0].p) * (ln - la) / (lb - la); }
+  return pts[pts.length - 1].p;
 }
+// TradingView "More" menu with side submenus: Visual order, Visibility on intervals
+function drawingMenu(d, x, y) {
+  const TFS = Object.keys(TF);
+  const visHtml = () => `<div class="mi" data-tf="all"><span>All intervals</span><span class="ck">${!d.tfs ? '✓' : ''}</span></div><div class="msep"></div>` + TFS.map(tf => `<div class="mi" data-tf="${tf}"><span>${TF_NAME[tf] || tf}</span><span class="ck">${!d.tfs || d.tfs.includes(tf) ? '✓' : ''}</span></div>`).join('');
+  const sub = { order: () => `<div class="mi" data-o="front"><span>Bring to front</span></div><div class="mi" data-o="back"><span>Send to back</span></div><div class="mi" data-o="fwd"><span>Bring forward</span></div><div class="mi" data-o="bwd"><span>Send backward</span></div>`, vis: visHtml };
+  openMenu(`<div class="mi" data-sub="order">${I('<path d="M14 5l9 5-9 5-9-5z"/><path d="M5 15l9 5 9-5"/>')}<span>Visual order</span><span class="k">›</span></div>
+    <div class="mi" data-sub="vis"><span style="width:28px"></span><span>Visibility on intervals</span><span class="k">›</span></div><div class="msep"></div>
+    <div class="mi" data-m="clone">${ICON.clone}<span>Clone</span><span class="k">Ctrl + Drag</span></div><div class="mi" data-m="copy"><span style="width:28px"></span><span>Copy</span><span class="k">Ctrl + C</span></div><div class="msep"></div>
+    <div class="mi" data-m="hide">${ICON.eyeoff}<span>Hide</span></div>`, x, y, e => {
+    const it = e.target.closest('[data-m]'); if (!it) return; const m = it.dataset.m; closeMenu(); closeSub();
+    if (m === 'clone') cloneDrawing(d); if (m === 'copy') { D.clip = JSON.parse(JSON.stringify(d)); toast('Drawing copied — Ctrl+V to paste'); }
+    if (m === 'hide') { pushUndo(); d.hidden = true; D.sel = null; saveDrawings(); showDtb(); if (typeof renderTree === 'function') renderTree(); }
+    draw();
+  }, 'dmore');
+  const m = $('#menu');
+  const onSub = (row, ev) => {
+    const o = ev.target.closest('[data-o]'), tf = ev.target.closest('[data-tf]');
+    if (o) { pushUndo(); const L = [...D.list].sort((a, b) => (a.z || 0) - (b.z || 0)), i = L.indexOf(d), v = o.dataset.o;
+      if (v === 'front') { L.splice(i, 1); L.push(d); } if (v === 'back') { L.splice(i, 1); L.unshift(d); }
+      if (v === 'fwd' && i < L.length - 1) { L[i] = L[i + 1]; L[i + 1] = d; } if (v === 'bwd' && i > 0) { L[i] = L[i - 1]; L[i - 1] = d; }
+      L.forEach((x, k) => x.z = k + 1); saveDrawings(); draw(); closeMenu(); closeSub(); }
+    if (tf) { pushUndo(); const v = tf.dataset.tf; if (v === 'all') delete d.tfs; else { let l = d.tfs ? d.tfs.slice() : TFS.slice(); l = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; if (l.length === TFS.length) delete d.tfs; else d.tfs = l; }
+      saveDrawings(); draw(); openSub(row, sub.vis(), e2 => onSub(row, e2)); }
+  };
+  m.querySelectorAll('[data-sub]').forEach(row => row.addEventListener('mouseenter', () => openSub(row, sub[row.dataset.sub](), ev => onSub(row, ev))));
+  m.querySelectorAll('[data-m]').forEach(row => row.addEventListener('mouseenter', closeSub));
+}
+let subEl = null;
+function openSub(row, html, onClick) {
+  if (!subEl) { subEl = document.createElement('div'); subEl.className = 'menu'; document.body.appendChild(subEl); }
+  subEl.innerHTML = html; subEl.classList.remove('hidden'); const r = row.getBoundingClientRect(), w = subEl.offsetWidth || 180;
+  subEl.style.left = (r.left - w - 6 > 0 && r.right + w + 6 > innerWidth ? r.left - w - 6 : r.right + 4) + 'px'; subEl.style.top = Math.max(6, Math.min(r.top - 6, innerHeight - subEl.offsetHeight - 6)) + 'px';
+  subEl.onclick = onClick;
+}
+function closeSub() { if (subEl) subEl.classList.add('hidden'); }
+document.addEventListener('mousedown', e => { if (subEl && !e.target.closest('.menu')) closeSub(); }, true);
 function chartMenu(x, y) {
   openMenu(`<div class="mi" data-m="reset">${ICON.zoom}Reset chart view<span class="k">Alt+R</span></div>${D.clip ? `<div class="mi" data-m="paste">${ICON.clone}Paste<span class="k">Ctrl+V</span></div>` : ''}<div class="msep"></div>
     <div class="mi" data-m="hidden">${ICON.eye}Show hidden drawings</div><div class="mi danger" data-m="rd">${ICON.trash}Remove drawings</div><div class="mi danger" data-m="ri">${ICON.trash}Remove indicators</div><div class="msep"></div>

@@ -173,6 +173,7 @@ function buildMain() {
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: .85, bottom: 0 } });
   }
   vol.setData(S.bars.map(volPt)); vol.applyOptions({ visible: S.cfg.vol });
+  if (typeof attachSessionPrim === 'function') attachSessionPrim();
 }
 const volPt = b => ({ time: b.time, value: b.volume, color: b.close >= b.open ? rgbaA(S.cfg.up, .35) : rgbaA(S.cfg.dn, .35) });
 function applyTheme() {

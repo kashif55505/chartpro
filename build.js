@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(path.join(R, f), 'utf8');
 
 const lib = read('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js');
 const css = read('src/style.css');
-const js = ['1_core.js', '1b_feeds.js', '1c_ind.js', '2_draw.js', '2b_tools.js', '2c_icons.js', '3_ui.js', '4_pen.js', '5_update.js'].map(f => read('src/' + f)).join('\n');
+const js = ['1_core.js', '1b_feeds.js', '1c_ind.js','1d_sessions.js', '2_draw.js', '2b_tools.js', '2c_icons.js', '3_ui.js', '4_pen.js', '5_update.js'].map(f => read('src/' + f)).join('\n');
 const version = JSON.parse(read('package.json')).version;
 // URL of the ChartPro data backend (not a secret — the MetaApi token lives only on the backend)
 const backend = process.env.DATA_BACKEND || 'http://52.162.34.255';   // Gurleen Trader VPS (relay on port 80)

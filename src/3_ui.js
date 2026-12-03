@@ -219,7 +219,7 @@ $('#symBtn').onclick = () => symbolSearch();
 
 // indicators dialog
 $('#indBtn').onclick = () => {
-  const groups = [['Trend', ['MA', 'EMA', 'WMA', 'BB', 'KC', 'DC', 'VWAP', 'ST', 'SAR']], ['Oscillators', ['RSI', 'MACD', 'STOCH', 'SRSI', 'CCI', 'WR', 'MFI', 'ADX']], ['Volume & volatility', ['ATR', 'OBV']]];
+  const groups = [['Trend', ['MA', 'EMA', 'WMA', 'BB', 'KC', 'DC', 'VWAP', 'ST', 'SAR']], ['Oscillators', ['RSI', 'MACD', 'STOCH', 'SRSI', 'CCI', 'WR', 'MFI', 'ADX']], ['Volume & volatility', ['ATR', 'OBV']], ['Sessions', ['KZ']]];
   const root = openModal('Indicators', `<input class="srch" id="iq" placeholder="Search"><div class="icols" style="margin-top:10px"><div class="inav">${['All', ...groups.map(g => g[0])].map((g, i) => `<button data-g="${g}" class="${i ? '' : 'on'}">${g}</button>`).join('')}</div><div id="ires"></div></div>`, 'wide');
   let grp = 'All';
   const run = () => { const v = root.querySelector('#iq').value.toLowerCase();
@@ -235,7 +235,7 @@ $('#indBtn').onclick = () => {
   });
 };
 function indicatorSettings(ind) {
-  if (!ind) return; const def = IND_DEFS[ind.type], orig = JSON.stringify(ind);
+  if (!ind) return; if (ind.type === 'KZ') return kzSettings(ind); const def = IND_DEFS[ind.type], orig = JSON.stringify(ind);
   const nice = k => k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
   const root = openModal(def.name, `<div class="tabs"><button data-tab="in" class="on">Inputs</button><button data-tab="st">Style</button></div><div id="isb"></div>`, '', '<button class="btn g" id="dsCancel">Cancel</button><button class="btn" id="iOk">Ok</button>');
   let tab = 'in';

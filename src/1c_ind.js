@@ -132,7 +132,7 @@ function buildIndicators() {
         : chart.addSeries(LC.LineSeries, { ...common, color, lineWidth: width, lineVisible: pl[2] !== 'dots', pointMarkersVisible: pl[2] === 'dots', pointMarkersRadius: 1.5 }, pi);
       s.setData(toSeries(ind, k, arr)); list.push(s);
     });
-    const first = list[def.plots[0][2] === 'hist' ? 1 : 0] || list[0];
+    const first = list[def.plots[0] && def.plots[0][2] === 'hist' ? 1 : 0] || list[0];
     if (def.levels && !ind.hidden) def.levels.forEach(lv => first.createPriceLine({ price: lv, color: lv === def.levels[1] && def.levels.length === 3 ? 'rgba(120,123,134,.5)' : '#787b86', lineStyle: 2, lineWidth: 1, axisLabelVisible: false }));
     if (def.band && !ind.hidden) first.attachPrimitive(new FillPrim({ levels: [def.band[0], def.band[1]], color: def.band[2] }));
     if (def.fill && !ind.hidden) { const r = { a: data[def.fill[0]], b: data[def.fill[1]] }; indSeries[ind.id] = { fillRef: r }; list[0].attachPrimitive(new FillPrim({ color: def.fill[2], up: () => r.a, lo: () => r.b })); }
@@ -140,6 +140,7 @@ function buildIndicators() {
   }
   chart.panes().forEach((p, i) => { try { p.setStretchFactor(i ? 0.3 : 1); } catch (e) {} });
   store.set('inds3', S.inds);
+  if (typeof attachSessionPrim === 'function') attachSessionPrim();
   if (typeof renderLegends === 'function') { renderLegends(); requestAnimationFrame(() => { sizeOverlay(); draw(); renderLegends(); }); }
   if (typeof renderTree === 'function') renderTree();
 }

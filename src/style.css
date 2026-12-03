@@ -268,3 +268,5 @@ body[data-ink] #chartArea,body[data-ink] #chartArea canvas{cursor:crosshair!impo
 .inkText{position:fixed;z-index:62;min-width:160px;background:rgba(255,255,255,.9);border:1px dashed #2962ff;border-radius:4px;padding:2px 4px;font-weight:600;font-family:inherit;resize:none;outline:none;line-height:1.3}
 
 #penBar .presz{flex:none;width:100%;height:8px;margin:2px 0 -4px;cursor:ns-resize;position:relative}#penBar .presz::after{content:'';position:absolute;left:50%;top:3px;width:16px;height:2px;margin-left:-8px;border-radius:2px;background:var(--bd)}#penBar .presz:hover::after{background:var(--ac)}
+.kzb .kzh,.kzb .kzr{display:grid;grid-template-columns:22px 1fr 104px 96px 96px 34px;gap:6px;align-items:center;margin:4px 0}
+.kzb .kzh{font-size:11px;color:var(--mut);margin-top:10px}.kzb .kzr input:not([type=checkbox]),.kzb .kzr select{width:100%;min-width:0;height:30px}

@@ -1,6 +1,6 @@
 // ------------------------------------------------------------------ data sources (no account needed)
 async function getJSON(url) { const r = await xfetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
-const SRC_LABEL = { MT: 'Spot', BINANCE: 'Binance', BYBIT: 'Bybit', OKX: 'OKX', COINBASE: 'Coinbase', YH: 'Futures' };
+const SRC_LABEL = { MT: 'OANDA', BINANCE: 'Binance', BYBIT: 'Bybit', OKX: 'OKX', COINBASE: 'Coinbase', YH: 'Futures' };
 
 // generic websocket with reconnect + keep-alive ping
 function wsConn(url, { onOpen, onMsg, onState, ping, pingMs = 20000 }) {
@@ -322,7 +322,7 @@ const FEEDS = { MT: MetaApiFeed, YH: Yahoo, BINANCE: Binance, BYBIT: Bybit, OKX:
 const _symIdx = new WeakMap();
 const symMeta = full => { const f = FEEDS[src(full)]; if (!f || !f.symbols) return null; let m = _symIdx.get(f.symbols); if (!m) { m = new Map(f.symbols.map(x => [x.t, x])); _symIdx.set(f.symbols, m); } return m.get(tick(full)) || null; };
 const disp = s => { if (src(s) === 'MT') return fxName(tick(s)); if (src(s) === 'YH') { const m = symMeta(s); return m ? m.name : tick(s); } return tick(s).replace(/-SWAP$/, '.P').replace(/[-_]/g, ''); };
-const exch = s => src(s) === 'MT' ? '' : src(s) === 'YH' ? ((symMeta(s) || {}).ex || '') : (SRC_LABEL[src(s)] || '').toUpperCase();
+const exch = s => src(s) === 'MT' ? 'OANDA' : src(s) === 'YH' ? ((symMeta(s) || {}).ex || '') : (SRC_LABEL[src(s)] || '').toUpperCase();
 const CRYPTO_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', PEPE: 'Pepe', LINK: 'Chainlink', SUI: 'Sui', TRX: 'TRON', TON: 'Toncoin', AVAX: 'Avalanche', DOT: 'Polkadot', LTC: 'Litecoin', SHIB: 'Shiba Inu', BCH: 'Bitcoin Cash', NEAR: 'NEAR Protocol', APT: 'Aptos', ARB: 'Arbitrum', OP: 'Optimism', UNI: 'Uniswap', WIF: 'dogwifhat', PAXG: 'PAX Gold', XAUT: 'Tether Gold' };
 const QUOTE_NAMES = { USDT: 'TetherUS', USDC: 'USD Coin', FDUSD: 'First Digital USD', USD: 'U.S. Dollar', BTC: 'Bitcoin', ETH: 'Ethereum', EUR: 'Euro', TRY: 'Turkish Lira', BNB: 'BNB' };
 function descOf(s) {

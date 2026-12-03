@@ -108,6 +108,7 @@ function inkTarget(e) {
 }
 document.addEventListener('pointerdown', e => {
   if (!inkTarget(e)) return; e.preventDefault(); e.stopImmediatePropagation();
+  if (fly) return penFlyClose();                                      // first click outside just closes the pen menu
   if (!$('#menu').classList.contains('hidden')) return closeMenu();   // first click outside just closes an open menu
   const x = e.clientX, y = e.clientY;
   if (P.tool === 'text') return addText(x, y);
@@ -157,7 +158,7 @@ function renderBar() {
     + GROUPS.map(grp).join('') + '<div class="psep"></div>'
     + `<button data-p="color" title="Colour"><span class="pcol" style="background:${P.color}"></span><i class="parr"></i></button>`
     + b('undo', IC.undo, 'Undo (Ctrl+Z)', false) + b('redo', IC.redo, 'Redo (Ctrl+Y)', false) + b('clearall', IC.clear, 'Delete all ink (Delete)', false)
-    + `<button data-p="more" title="More: hide ink, whiteboard, screenshot">${IC.more}<i class="parr"></i></button>`;
+    + `<button data-p="more" title="More: hide ink, whiteboard, screenshot">${IC.more}<i class="parr"></i></button><div class="presz" title="Drag to make the bar bigger or smaller"></div>`;
   $('#penBtn').classList.toggle('on', P.open);
 }
 // flyout next to the bar
@@ -186,7 +187,7 @@ function groupFly(btn, gid) {
 }
 function placeBar() {
   if (!P.open) return; const pos = store.get('inkPos', null);
-  let x = pos ? pos[0] : 70, y = pos ? pos[1] : 60; x = Math.max(0, Math.min(x, innerWidth - bar.offsetWidth)); y = Math.max(52, Math.min(y, innerHeight - bar.offsetHeight - 4));   // never over the top bar
+  let x = pos ? pos[0] : 70, y = pos ? pos[1] : 60; const k = P.scale || 1; x = Math.max(0, Math.min(x, innerWidth - bar.offsetWidth * k)); y = Math.max(52, Math.min(y, innerHeight - bar.offsetHeight * k - 4));   // never over the top bar
   bar.style.left = Math.round(x) + 'px'; bar.style.top = Math.round(y) + 'px';
 }
 function openPen(open = !P.open) {
@@ -239,6 +240,19 @@ bar.addEventListener('pointerdown', e => {
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 });
 $('#penBtn').onclick = () => openPen();
+// drag the bar's bottom / right border to make it smaller or bigger (only the size changes)
+P.scale = store.get('inkScale', 1);
+function applyScale() { bar.style.transformOrigin = '0 0'; bar.style.transform = P.scale === 1 ? '' : `scale(${P.scale})`; bar.style.maxHeight = `calc((100vh - 58px) / ${P.scale})`; }
+applyScale();
+bar.addEventListener('pointerdown', e => {
+  const edge = e.target.closest('.presz'), r = bar.getBoundingClientRect(), nearRight = r.right - e.clientX < 5;
+  if (!edge && !nearRight) return; e.preventDefault(); e.stopPropagation();
+  const sx = e.clientX, sy = e.clientY, s0 = P.scale, h0 = r.height, w0 = r.width;
+  const mv = ev => { const k = edge ? (h0 + ev.clientY - sy) / h0 : 1 + (ev.clientX - sx) / (w0 * 4); P.scale = Math.round(Math.max(.6, Math.min(1.6, s0 * k)) * 100) / 100; applyScale(); placeBar(); };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); store.set('inkScale', P.scale); P.dragged = true; setTimeout(() => P.dragged = false, 0); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}, true);
+bar.addEventListener('pointermove', e => { if (e.target.closest('.presz')) return; const r = bar.getBoundingClientRect(); bar.style.cursor = r.right - e.clientX < 5 ? 'ew-resize' : ''; });
 document.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (e.altKey && e.code === 'KeyD') { e.preventDefault(); e.stopImmediatePropagation(); return openPen(); }

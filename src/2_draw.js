@@ -61,7 +61,8 @@ const calloutLines = d => [...(d.showPrice === false ? [] : [fmt(d.pts[0].p)]), 
 const TEXT_EDIT = new Set(['text', 'callout', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'table', 'post', 'idea']);
 const TOOL = {}; TOOL_GROUPS.forEach(g => g.tools.forEach(([id, name, n, key]) => TOOL[id] = { id, name, n, key, g: g.id }));
 const EMOJIS = ['🚀', '📈', '📉', '🔥', '⭐', '✅', '❌', '⚠️', '💰', '🎯', '👀', '🐂', '🐻', '💎', '⏰', '📌', '🙂', '😎', '😱', '🤔', '👍', '👎', '❤️', '⚡'];
-const FIB_LEVELS = () => [[0, '#787b86'], [0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#9c27b0', 0], [4.236, '#e91e63', 0]].map(([v, c, on]) => ({ v, c, on: on !== 0 }));
+const FIB_LEVELS = () => [[0, '#787b86'], [0.236, '#f23645'], [0.382, '#81c784'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#64b5f6'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#9c27b0'], [4.236, '#e91e63'],
+  [1.272, '#81c784', 0], [1.414, '#f23645', 0], [2, '#089981', 0], [2.272, '#ff9800', 0], [2.414, '#4caf50', 0], [3, '#00bcd4', 0], [3.272, '#787b86', 0], [3.414, '#2962ff', 0], [4, '#f23645', 0], [4.272, '#9c27b0', 0], [4.414, '#e91e63', 0], [4.618, '#81c784', 0], [4.764, '#089981', 0]].map(([v, c, on]) => ({ v, c, on: on !== 0 }));
 const FIBEXT_LEVELS = () => [[0, '#787b86'], [0.382, '#ff9800'], [0.618, '#089981'], [1, '#787b86'], [1.272, '#00bcd4'], [1.618, '#2962ff'], [2, '#f23645'], [2.618, '#9c27b0']].map(([v, c]) => ({ v, c, on: true }));
 const LINE_TYPES = ['trend', 'ray', 'info', 'ext', 'angle', 'hline', 'hray', 'vline', 'crossl', 'arrow'];
 const FILL_TYPES = ['rect', 'circle', 'tri3', 'channel', 'xabcd', 'callout', 'drange', 'prange', 'dprange'];
@@ -163,7 +164,7 @@ function newDrawing(type, pt) {
   if (type === 'ext') { d.extL = true; d.extR = true; }
   if (FILL_TYPES.includes(type)) d.fill = 'rgba(41,98,255,0.15)';
   if (type === 'rect') { d.color = '#9c27b0'; d.fill = 'rgba(156,39,176,0.15)'; }
-  if (type === 'fib') { d.color = '#787b86'; d.width = 1; d.levels = FIB_LEVELS(); d.labels = true; }
+  if (type === 'fib') { d.color = '#787b86'; d.width = 1; d.levels = FIB_LEVELS(); d.labels = true; d.dash = 0; }
   if (type === 'fibext') { d.color = '#787b86'; d.width = 1; d.levels = FIBEXT_LEVELS(); d.labels = true; }
   if (['xabcd', 'abcd', 'ew5', 'ew3'].includes(type)) { d.color = type.startsWith('ew') ? '#3179f5' : '#2962ff'; d.fill = 'rgba(41,98,255,0.15)'; }
   if (type === 'brush') { d.color = '#2962ff'; d.width = 2; }
@@ -223,8 +224,8 @@ function geo(d) {
     }
     case 'fib': case 'fibext': {
       let base, rng, x1, x2;
-      if (d.type === 'fib') { x1 = Math.min(a[0], b[0]); x2 = d.extR ? G.PW : Math.max(a[0], b[0]); base = d.pts[1].p; rng = d.pts[0].p - d.pts[1].p; g.segs.push([a[0], a[1], b[0], b[1]]); }
-      else { if (!c) return null; x1 = c[0]; x2 = d.extR ? G.PW : c[0] + Math.max(Math.abs(b[0] - a[0]), 40); base = d.pts[2].p; rng = d.pts[1].p - d.pts[0].p; g.segs.push([...a, ...b], [...b, ...c]); }
+      if (d.type === 'fib') { x1 = d.extL ? 0 : Math.min(a[0], b[0]); x2 = d.extR ? G.PW : Math.max(a[0], b[0]); base = d.reverse ? d.pts[0].p : d.pts[1].p; rng = (d.reverse ? -1 : 1) * (d.pts[0].p - d.pts[1].p); g.segs.push([a[0], a[1], b[0], b[1]]); }
+      else { if (!c) return null; x1 = d.extL ? 0 : c[0]; x2 = d.extR ? G.PW : c[0] + Math.max(Math.abs(b[0] - a[0]), 40); base = d.pts[2].p; rng = (d.reverse ? -1 : 1) * (d.pts[1].p - d.pts[0].p); g.segs.push([...a, ...b], [...b, ...c]); }
       g.levels = d.levels.filter(L => L.on).map(L => { const pr = d.type === 'fib' ? base + rng * L.v : base + rng * L.v; const y = p2y(pr); g.segs.push([x1, y, x2, y]); return { ...L, pr, y }; });
       g.x1 = x1; g.x2 = x2; break;
     }
@@ -303,11 +304,23 @@ function drawOne(d, ghost) {
     case 'tri3': if (g.polys[0]) fillPoly(g.polys[0], d.fill); g.segs.forEach(line); break;
     case 'channel': { fillPoly(g.polys[0], d.fill); g.segs.forEach(line); ctx.setLineDash([4, 4]); ctx.lineWidth = 1; const [s1, s2] = g.segs; line([(s1[0] + s2[0]) / 2, (s1[1] + s2[1]) / 2, (s1[2] + s2[2]) / 2, (s1[3] + s2[3]) / 2]); break; }
     case 'fib': case 'fibext': {
-      const L = g.levels;
-      for (let i = 0; i < L.length - 1; i++) { ctx.fillStyle = withAlpha(L[i + 1].c, 0.12); ctx.fillRect(g.x1, Math.min(L[i].y, L[i + 1].y), g.x2 - g.x1, Math.abs(L[i + 1].y - L[i].y)); }
+      const L = [...g.levels].sort((p, q) => p.v - q.v), col = l => d.oneColor || l.c;
+      if (d.bgOn !== false) for (let i = 0; i < L.length - 1; i++) { ctx.fillStyle = withAlpha(col(L[i + 1]), d.bgAlpha ?? 0.12); ctx.fillRect(g.x1, Math.min(L[i].y, L[i + 1].y), g.x2 - g.x1, Math.abs(L[i + 1].y - L[i].y)); }
       ctx.setLineDash(DASH[d.dash || 0]);
-      for (const l of L) { ctx.strokeStyle = l.c; ctx.lineWidth = d.width || 1; line([g.x1, l.y, g.x2, l.y]); if (d.labels !== false) { ctx.font = font(12); ctx.fillStyle = l.c; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(`${l.v} (${fmt(l.pr)})`, g.x1 - 6, l.y); ctx.textAlign = 'left'; } }
-      ctx.setLineDash([4, 4]); ctx.strokeStyle = '#787b86'; ctx.lineWidth = 1; g.segs.slice(0, d.type === 'fib' ? 1 : 2).forEach(line); break;
+      const showLv = d.showLevels !== false && d.labels !== false, showPr = d.showPrices !== false && d.labels !== false, H = d.lblH || 'left', V = d.lblV || 'middle';
+      for (const l of L) {
+        ctx.strokeStyle = col(l); ctx.lineWidth = d.width || 1; line([g.x1, l.y, g.x2, l.y]);
+        if (!showLv && !showPr) continue;
+        const lv = d.pct ? (l.v * 100).toFixed(1).replace(/\.0$/, '') + '%' : String(l.v), txt = showLv && showPr ? `${lv}(${fmt(l.pr)})` : showLv ? lv : fmt(l.pr);
+        ctx.font = font(d.fsize || 12); ctx.fillStyle = col(l); ctx.textBaseline = V === 'top' ? 'bottom' : V === 'bottom' ? 'top' : 'middle';
+        const ty = l.y + (V === 'top' ? -2 : V === 'bottom' ? 2 : 0);
+        if (H === 'left') { ctx.textAlign = V === 'middle' ? 'right' : 'left'; ctx.fillText(txt, V === 'middle' ? g.x1 - 6 : g.x1 + 4, ty); }
+        else if (H === 'right') { ctx.textAlign = V === 'middle' && !d.extR ? 'left' : 'right'; ctx.fillText(txt, V === 'middle' && !d.extR ? g.x2 + 6 : g.x2 - 4, ty); }
+        else { ctx.textAlign = 'center'; ctx.fillText(txt, (g.x1 + g.x2) / 2, ty); }
+        ctx.textAlign = 'left';
+      }
+      if (d.trendOn !== false) { ctx.setLineDash(DASH[d.trendDash ?? 1]); ctx.strokeStyle = d.trendColor || d.color || '#787b86'; ctx.lineWidth = d.trendW || 1; g.segs.slice(0, d.type === 'fib' ? 1 : 2).forEach(line); }
+      ctx.setLineDash([]); break;
     }
     case 'xabcd': case 'abcd': case 'ew5': case 'ew3': {
       g.polys.forEach(p => fillPoly(p, d.fill)); g.segs.forEach(line);
@@ -778,11 +791,28 @@ function drawingSettings(d) {
   const body = () => {
     let h = '';
     if (tab === 'Style') {
-      if (!['text', 'emoji', 'callout', 'atext', 'note', 'anote', 'comment', 'pin'].includes(d.type)) h += `<div class="fr"><label>${['long', 'short'].includes(d.type) ? 'Lines' : 'Line'}</label><div class="ctl">${swatch('color', d.color)}<select data-k="width">${[1, 2, 3, 4].map(w => `<option value="${w}" ${d.width == w ? 'selected' : ''}>${w}px</option>`).join('')}${d.type === 'hl' ? `<option value="${d.width}" selected>${d.width}px</option>` : ''}</select><select data-k="dash">${['Solid', 'Dashed', 'Dotted'].map((n, i) => `<option value="${i}" ${(d.dash || 0) == i ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
+      if (!['text', 'emoji', 'callout', 'atext', 'note', 'anote', 'comment', 'pin', 'fib', 'fibext'].includes(d.type)) h += `<div class="fr"><label>${['long', 'short'].includes(d.type) ? 'Lines' : 'Line'}</label><div class="ctl">${swatch('color', d.color)}<select data-k="width">${[1, 2, 3, 4].map(w => `<option value="${w}" ${d.width == w ? 'selected' : ''}>${w}px</option>`).join('')}${d.type === 'hl' ? `<option value="${d.width}" selected>${d.width}px</option>` : ''}</select><select data-k="dash">${['Solid', 'Dashed', 'Dotted'].map((n, i) => `<option value="${i}" ${(d.dash || 0) == i ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
       if (d.fill !== undefined && !['long', 'short'].includes(d.type)) h += `<div class="fr"><label>Background</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="fillOn" ${d.fill ? 'checked' : ''}></label>${swatch('fill', d.fill || 'rgba(41,98,255,0.15)')}</div></div>`;
       if (d.type === 'callout') h += `<div class="fr"><label>Price</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="showPrice" ${d.showPrice !== false ? 'checked' : ''}>Show price</label></div></div>`;
       if (['trend', 'info', 'angle', 'channel', 'arrow'].includes(d.type) || d.type === 'ray' || d.type === 'ext') h += `<div class="fr"><label>Extend</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="extL" ${d.extL ? 'checked' : ''}>Left</label><label class="chk"><input type="checkbox" data-b="extR" ${d.extR ? 'checked' : ''}>Right</label></div></div>`;
-      if (d.levels) {
+      if (d.type === 'fib' || d.type === 'fibext') {
+        if (d.type === 'fib' && d.levels.length < 24) FIB_LEVELS().forEach(n => { if (!d.levels.some(L => L.v === n.v)) d.levels.push({ ...n, on: false }); });
+        const wSel = (k, v) => `<select data-k="${k}">${[1, 2, 3, 4].map(w => `<option value="${w}" ${v == w ? 'selected' : ''}>${w}px</option>`).join('')}</select>`;
+        const dSel = (k, v) => `<select data-k="${k}">${['Solid', 'Dashed', 'Dotted'].map((n, i) => `<option value="${i}" ${v == i ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+        const cb = (k, n, on) => `<label class="chk"><input type="checkbox" data-b="${k}" ${on ? 'checked' : ''}>${n}</label>`;
+        const opt = (k, v, list) => `<select data-k="${k}">${list.map(([x, n]) => `<option value="${x}" ${v === x ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+        h += `<div class="fr"><label>${cb('trendOn', 'Trend line', d.trendOn !== false)}</label><div class="ctl">${swatch('trendColor', d.trendColor || d.color || '#787b86')}${wSel('trendW', d.trendW || 1)}${dSel('trendDash', d.trendDash ?? 1)}</div></div>`;
+        h += `<div class="fr"><label>Levels line</label><div class="ctl">${wSel('width', d.width || 1)}${dSel('dash', d.dash || 0)}</div></div>`;
+        h += `<div class="fr"><label>Extend lines</label><div class="ctl">${cb('extL', 'Left', d.extL)}${cb('extR', 'Right', d.extR)}</div></div>`;
+        h += `<div class="fr"><label>Reverse</label><div class="ctl">${cb('reverse', '', d.reverse)}</div></div>`;
+        h += `<div class="fr"><label>Prices</label><div class="ctl">${cb('showPrices', '', d.showPrices !== false)}</div></div>`;
+        h += `<div class="fr"><label>Levels</label><div class="ctl">${cb('showLevels', '', d.showLevels !== false)}${opt('pct', d.pct ? '1' : '', [['', 'Values'], ['1', 'Percents']])}</div></div>`;
+        h += `<div class="fr"><label>Labels</label><div class="ctl">${opt('lblH', d.lblH || 'left', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']])}${opt('lblV', d.lblV || 'middle', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']])}</div></div>`;
+        h += `<div class="fr"><label>Font size</label><div class="ctl"><select data-k="fsize">${[10, 11, 12, 14, 16, 20, 24].map(z => `<option ${(d.fsize || 12) == z ? 'selected' : ''}>${z}</option>`).join('')}</select></div></div>`;
+        h += `<div class="fr"><label>${cb('bgOn', 'Background', d.bgOn !== false)}</label><div class="ctl"><input type="range" min="0" max="100" data-bga value="${Math.round(100 - (d.bgAlpha ?? 0.12) * 100)}" style="width:150px"><span class="note" style="margin:0">${Math.round(100 - (d.bgAlpha ?? 0.12) * 100)}% transparent</span></div></div>`;
+        h += `<div class="fr"><label>${cb('oneColorOn', 'Use one color', !!d.oneColor)}</label><div class="ctl">${swatch('oneColor', d.oneColor || '#2962ff')}</div></div>`;
+        h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:10px">${d.levels.map((L, i) => `<div class="ctl" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-lv-on="${i}" ${L.on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#2962ff"><input type="number" step="any" data-lv="${i}" value="${L.v}" style="width:90px">${swatch('lv' + i, L.c)}</div>`).join('')}</div>`;
+      } else if (d.levels) {
         h += `<div class="fr"><label>Options</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="labels" ${d.labels !== false ? 'checked' : ''}>Show prices &amp; levels</label><label class="chk"><input type="checkbox" data-b="extR" ${d.extR ? 'checked' : ''}>Extend lines right</label></div></div>`;
         h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:6px">${d.levels.map((L, i) => `<div class="ctl" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-lv-on="${i}" ${L.on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#2962ff"><input type="number" step="any" data-lv="${i}" value="${L.v}" style="width:90px">${swatch('lv' + i, L.c)}</div>`).join('')}</div>`;
       }
@@ -808,8 +838,9 @@ function drawingSettings(d) {
   root.addEventListener('change', e => { if (e.target.tagName === 'SELECT') root.dispatchEvent(new Event('input-proxy')); });
   root.addEventListener('input', e => {
     const el = e.target;
-    if (el.dataset.k) { d[el.dataset.k] = ['width', 'dash', 'size'].includes(el.dataset.k) ? +el.value : el.value; }
-    if (el.dataset.b) { if (el.dataset.b === 'fillOn') d.fill = el.checked ? (d._fill || 'rgba(41,98,255,0.15)') : (d._fill = d.fill, null); else d[el.dataset.b] = el.checked; }
+    if (el.dataset.k) { const k = el.dataset.k; d[k] = ['width', 'dash', 'size', 'trendW', 'trendDash', 'fsize'].includes(k) ? +el.value : k === 'pct' ? !!el.value : el.value; }
+    if (el.dataset.bga !== undefined) { d.bgAlpha = (100 - +el.value) / 100; const n = el.nextElementSibling; if (n) n.textContent = el.value + '% transparent'; }
+    if (el.dataset.b) { if (el.dataset.b === 'oneColorOn') d.oneColor = el.checked ? (d._one || '#2962ff') : (d._one = d.oneColor, null); else if (el.dataset.b === 'fillOn') d.fill = el.checked ? (d._fill || 'rgba(41,98,255,0.15)') : (d._fill = d.fill, null); else d[el.dataset.b] = el.checked; }
     if (el.dataset.lv !== undefined) d.levels[+el.dataset.lv].v = +el.value;
     if (el.dataset.lvOn !== undefined) d.levels[+el.dataset.lvOn].on = el.checked;
     if (el.dataset.pp !== undefined && el.value !== '') { d.pts[+el.dataset.pp].p = +el.value; if (['long', 'short'].includes(d.type) && el.dataset.pp === '0') d.pts[2].t = d.pts[0].t; }

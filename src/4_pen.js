@@ -108,6 +108,7 @@ function inkTarget(e) {
 }
 document.addEventListener('pointerdown', e => {
   if (!inkTarget(e)) return; e.preventDefault(); e.stopImmediatePropagation();
+  if (!$('#menu').classList.contains('hidden')) return closeMenu();   // first click outside just closes an open menu
   const x = e.clientX, y = e.clientY;
   if (P.tool === 'text') return addText(x, y);
   if (P.tool === 'eraser') { erasing = { before: P.strokes.slice(), hit: false }; eraseAt(x, y); return; }
@@ -155,31 +156,33 @@ function renderBar() {
     + b('cursor', IC.cursor, 'Cursor — use the chart, ink stays (Esc)', P.tool === 'cursor')
     + GROUPS.map(grp).join('') + '<div class="psep"></div>'
     + `<button data-p="color" title="Colour"><span class="pcol" style="background:${P.color}"></span><i class="parr"></i></button>`
-    + b('undo', IC.undo, 'Undo (Ctrl+Z)', false) + b('redo', IC.redo, 'Redo (Ctrl+Y)', false)
+    + b('undo', IC.undo, 'Undo (Ctrl+Z)', false) + b('redo', IC.redo, 'Redo (Ctrl+Y)', false) + b('clearall', IC.clear, 'Delete all ink (Delete)', false)
     + `<button data-p="more" title="More: hide ink, whiteboard, screenshot">${IC.more}<i class="parr"></i></button>`;
   $('#penBtn').classList.toggle('on', P.open);
 }
 // flyout next to the bar
 let fly = null;
-function closeFly() { if (fly) { fly.remove(); fly = null; } }
-function openFly(anchor, html, onClick) {
-  closeFly(); fly = document.createElement('div'); fly.className = 'pfly'; fly.innerHTML = html; document.body.appendChild(fly);
+let flyKey = '';
+function penFlyClose() { if (fly) { fly.remove(); fly = null; } flyKey = ''; }
+function penFlyOpen(anchor, html, onClick, key = '') {
+  if (key && flyKey === key) return penFlyClose();             // same arrow again = close it
+  penFlyClose(); flyKey = key; fly = document.createElement('div'); fly.className = 'pfly'; fly.innerHTML = html; document.body.appendChild(fly);
   const r = anchor.getBoundingClientRect(), br = bar.getBoundingClientRect(), w = fly.offsetWidth, h = fly.offsetHeight;
   fly.style.left = (br.right + 6 + w > innerWidth ? br.left - w - 6 : br.right + 6) + 'px'; fly.style.top = Math.max(6, Math.min(r.top - 4, innerHeight - h - 6)) + 'px';
   fly.addEventListener('click', e => { e.stopPropagation(); onClick(e); });
 }
-document.addEventListener('pointerdown', e => { if (fly && !e.target.closest('.pfly,#penBar')) closeFly(); }, true);
+document.addEventListener('pointerdown', e => { if (fly && !e.target.closest('.pfly,#penBar')) penFlyClose(); }, true);
 const sizeRow = t => `<div class="pfh">Size · ${NAMES[t][0]}</div><div class="pfsz">${SIZES.map(z => `<span data-z="${z}" class="${P.sizes[t] === z ? 'on' : ''}" title="${z}px"><i style="width:${Math.min(22, 2 + z)}px;height:${Math.min(22, 2 + z)}px;background:${t === 'eraser' ? 'var(--tx)' : P.color}"></i></span>`).join('')}</div>`;
 function groupFly(btn, gid) {
   const g = GROUPS.find(x => x.id === gid), cur = g.tools.includes(P.tool) ? P.tool : (P.cur_[gid] || g.tools[0]);
   const html = () => g.tools.map(t => `<div class="pfi ${t === cur ? 'on' : ''}" data-t="${t}">${IC[t]}<span>${NAMES[t][0]}</span><kbd>${NAMES[t][1]}</kbd></div>`).join('')
     + (g.extra || []).map(([id, n, k]) => `<div class="pfi" data-x="${id}">${IC.clear}<span>${n}</span><kbd>${k}</kbd></div>`).join('') + '<div class="pfs"></div>' + sizeRow(cur);
-  openFly(btn, html(), e => {
+  penFlyOpen(btn, html(), e => {
     const t = e.target.closest('[data-t]'), z = e.target.closest('[data-z]'), x = e.target.closest('[data-x]');
-    if (t) { P.cur_[gid] = t.dataset.t; store.set('inkGroupTool', P.cur_); setInkTool(t.dataset.t); closeFly(); }
-    if (x && x.dataset.x === 'clear') { clearInk(); closeFly(); }
+    if (t) { P.cur_[gid] = t.dataset.t; store.set('inkGroupTool', P.cur_); setInkTool(t.dataset.t); penFlyClose(); }
+    if (x && x.dataset.x === 'clear') { clearInk(); penFlyClose(); }
     if (z) { P.sizes[cur] = +z.dataset.z; store.set('inkSizes', P.sizes); if (P.tool !== cur) setInkTool(cur); else renderBar(); fly.querySelectorAll('[data-z]').forEach(el => el.classList.toggle('on', el === z)); }
-  });
+  }, gid);
 }
 function placeBar() {
   if (!P.open) return; const pos = store.get('inkPos', null);
@@ -188,7 +191,7 @@ function placeBar() {
 }
 function openPen(open = !P.open) {
   P.open = open; if (bar.parentNode !== document.body) document.body.appendChild(bar);
-  if (!open) closeFly(); bar.classList.toggle('hidden', !open); layer.classList.toggle('on', open); if (!open) delete document.body.dataset.ink;
+  if (!open) penFlyClose(); bar.classList.toggle('hidden', !open); layer.classList.toggle('on', open); if (!open) delete document.body.dataset.ink;
   if (open) { sizeLayer(); setInkTool(P.tool === 'cursor' ? 'pen' : P.tool); } else { P.board = ''; document.querySelector('.inkText')?.remove(); }
   renderBar(); placeBar(); paint();
 }
@@ -210,23 +213,23 @@ async function shoot(a) {
 bar.addEventListener('click', async e => {
   const t = e.target.closest('[data-p]'); if (!t || P.dragged) return; const a = t.dataset.p;
   if (e.target.closest('.parr') && t.dataset.g) return groupFly(t, t.dataset.g);
-  if (t.dataset.g) { if (P.tool === a) return fly ? closeFly() : groupFly(t, t.dataset.g); closeFly(); return setInkTool(a); }   // click again = open its tools and size
-  if (a === 'more') return openFly(t, `<div class="pfi" data-m="hide">${P.hidden ? IC.eye : IC.eyeoff}<span>${P.hidden ? 'Show ink' : 'Hide ink'}</span></div><div class="pfi ${P.board === 'white' ? 'on' : ''}" data-m="white">${IC.board}<span>Whiteboard</span></div><div class="pfi ${P.board === 'black' ? 'on' : ''}" data-m="black">${IC.board}<span>Blackboard</span></div><div class="pfs"></div><div class="pfi" data-m="shot">${IC.shot}<span>Save screenshot</span></div><div class="pfi" data-m="copy">${IC.copy}<span>Copy screenshot</span></div><div class="pfs"></div><div class="pfi" data-m="clear">${IC.clear}<span>Clear all ink</span><kbd>Delete</kbd></div>`, async ev => {
-    const m = ev.target.closest('[data-m]'); if (!m) return; const v = m.dataset.m; closeFly();
+  if (t.dataset.g) { penFlyClose(); return setInkTool(a); }                                  // the tool itself only selects; its arrow opens the menu
+  if (a === 'more') return penFlyOpen(t, `<div class="pfi" data-m="hide">${P.hidden ? IC.eye : IC.eyeoff}<span>${P.hidden ? 'Show ink' : 'Hide ink'}</span></div><div class="pfi ${P.board === 'white' ? 'on' : ''}" data-m="white">${IC.board}<span>Whiteboard</span></div><div class="pfi ${P.board === 'black' ? 'on' : ''}" data-m="black">${IC.board}<span>Blackboard</span></div><div class="pfs"></div><div class="pfi" data-m="shot">${IC.shot}<span>Save screenshot</span></div><div class="pfi" data-m="copy">${IC.copy}<span>Copy screenshot</span></div><div class="pfs"></div><div class="pfi" data-m="clear">${IC.clear}<span>Clear all ink</span><kbd>Delete</kbd></div>`, async ev => {
+    const m = ev.target.closest('[data-m]'); if (!m) return; const v = m.dataset.m; penFlyClose();
     if (v === 'hide') { P.hidden = !P.hidden; if (P.hidden) setInkTool('cursor'); else renderBar(); return paint(); }
     if (v === 'white' || v === 'black') { P.board = P.board === v ? '' : v; if (P.tool === 'cursor' && P.board) setInkTool('pen'); renderBar(); return paint(); }
     if (v === 'clear') return clearInk();
     if (v === 'shot' || v === 'copy') return shoot(v);
-  });
-  if (a === 'color') return openFly(t, `<div class="pfh">Colour</div><div class="pfc">${SWATCHES.map(c => `<span data-c="${c}" class="${c === P.color ? 'on' : ''}" style="background:${c}"></span>`).join('')}</div><div class="pfs"></div><div class="pfi" data-c="custom"><span class="pcol" style="background:${P.color};width:16px;height:16px"></span><span>Custom colour…</span></div>`, ev => {
+  }, 'more');
+  if (a === 'color') return penFlyOpen(t, `<div class="pfh">Colour</div><div class="pfc">${SWATCHES.map(c => `<span data-c="${c}" class="${c === P.color ? 'on' : ''}" style="background:${c}"></span>`).join('')}</div><div class="pfs"></div><div class="pfi" data-c="custom"><span class="pcol" style="background:${P.color};width:16px;height:16px"></span><span>Custom colour…</span></div>`, ev => {
     const c = ev.target.closest('[data-c]'); if (!c) return;
-    if (c.dataset.c === 'custom') { const r = t.getBoundingClientRect(); closeFly(); return colorMenu(r.right + 6, r.top, P.color, v => setColor(toHex(v)), false); }
-    setColor(c.dataset.c); closeFly();
-  });
-  closeFly();
+    if (c.dataset.c === 'custom') { const r = t.getBoundingClientRect(); penFlyClose(); return colorMenu(r.right + 6, r.top, P.color, v => setColor(toHex(v)), false); }
+    setColor(c.dataset.c); penFlyClose();
+  }, 'color');
+  penFlyClose();
   if (a === 'close') return openPen(false);
   if (DRAW_TOOLS.includes(a) || a === 'cursor') return setInkTool(a);
-  if (a === 'undo') return undoInk(); if (a === 'redo') return redoInk();
+  if (a === 'undo') return undoInk(); if (a === 'redo') return redoInk(); if (a === 'clearall') { clearInk(); return toast('All ink deleted — Ctrl+Z to undo'); }
 });
 bar.addEventListener('pointerdown', e => {
   if (!e.target.closest('.pgrip')) return; e.preventDefault();

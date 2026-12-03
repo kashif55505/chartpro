@@ -510,7 +510,8 @@ function renderTools() {
   $('#tools').innerHTML = h;
 }
 $('#tools').addEventListener('click', e => {
-  const fly = e.target.closest('[data-fly]'); if (fly) { openFly(fly.dataset.fly, fly.closest('.tw')); return; }
+  const fly = e.target.closest('[data-fly]');
+  if (fly) { const open = !$('#menu').classList.contains('hidden') && D.flyOpen === fly.dataset.fly; if (open) { closeMenu(); D.flyOpen = ''; return; } openFly(fly.dataset.fly, fly.closest('.tw')); D.flyOpen = fly.dataset.fly; return; }   // arrow opens / closes
   const b = e.target.closest('[data-t]'); if (!b) return; const id = b.dataset.t;
   if (id === 'magnet') { D.magnet = D.magnet ? 0 : 1; store.set('magnet', D.magnet); renderTools(); return; }
   if (id === 'stay') { D.stay = !D.stay; renderTools(); return; }
@@ -534,7 +535,7 @@ function openMenu(html, x, y, onClick, cls = '') {
   const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 6) + 'px'; m.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + 'px';
   m.onclick = e => onClick(e, m); m.oninput = e => onClick(e, m, true);
 }
-function closeMenu() { $('#menu').classList.add('hidden'); }
+function closeMenu() { $('#menu').classList.add('hidden'); D.flyOpen = ''; }
 document.addEventListener('mousedown', e => { if (!e.target.closest('#menu') && !e.target.closest('[data-fly]') && !e.target.closest('#dtb')) closeMenu(); }, true);
 const chkMi = (v, label, on, icon) => `<div class="mi" data-v="${v}">${icon || ''}<span>${label}</span><span class="ck">${on ? '✓' : ''}</span></div>`;
 function openFly(gid, anchor) {

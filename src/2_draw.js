@@ -212,7 +212,7 @@ function geo(d) {
     case 'long': case 'short': {
       const ye = a[1], yt = b[1], ys = p2y(d.pts[2].p), x1 = a[0], x2 = b[0];
       g.boxes.push([Math.min(x1, x2), Math.min(ye, yt, ys), Math.abs(x2 - x1), Math.max(ye, yt, ys) - Math.min(ye, yt, ys)]);
-      g.handles = [[x1, ye], [x1, yt], [x1, ys], [x2, ye]]; Object.assign(g, { ye, yt, ys, x1, x2 }); break;
+      g.handles = [[x1, ye], [x1, yt], [x1, ys], [x2, ye]]; Object.assign(g, { ye, yt, ys, x1, x2 }); break;   // entry, target, stop, width
     }
     case 'brush': case 'hl': for (let i = 1; i < P.length; i++) g.segs.push([...P[i - 1], ...P[i]]); g.handles = []; break;
     case 'text': case 'emoji': { ctx.font = font(d.size, d.bold, d.italic); const lines = (d.text || 'Text').split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)); g.boxes.push([a[0] - 2, a[1] - d.size, w + 4, lines.length * (d.size + 4) + 2]); g.handles = []; break; }
@@ -227,6 +227,13 @@ function geo(d) {
 function hitDrawing(d, x, y) {
   if (d.hidden) return null; const g = geo(d); if (!g) return null;
   if (D.sel === d) for (let i = 0; i < g.handles.length; i++) if (Math.hypot(g.handles[i][0] - x, g.handles[i][1] - y) < 8) return { h: i };
+  if ((d.type === 'long' || d.type === 'short') && D.sel === d) {           // drag any side of the box to resize it
+    const xl = Math.min(g.x1, g.x2), xr = Math.max(g.x1, g.x2), yTop = Math.min(g.yt, g.ys), yBot = Math.max(g.yt, g.ys), inX = x >= xl - 4 && x <= xr + 4, inY = y >= yTop - 4 && y <= yBot + 4;
+    if (inY && Math.abs(x - (g.x2 >= g.x1 ? xr : xl)) <= 5) return { h: 3 };
+    if (inY && Math.abs(x - (g.x2 >= g.x1 ? xl : xr)) <= 5) return { h: 4 };
+    if (inX && Math.abs(y - g.yt) <= 5) return { h: 1 };
+    if (inX && Math.abs(y - g.ys) <= 5) return { h: 2 };
+  }
   const tol = Math.max(5, (d.width || 1) / 2 + 3);
   for (const s of g.segs) if (distSeg(x, y, ...s) < tol) return { h: -1 };
   for (const [bx, by, bw, bh] of g.boxes) if (x >= bx - 3 && x <= bx + bw + 3 && y >= by - 3 && y <= by + bh + 3) return { h: -1 };
@@ -286,12 +293,15 @@ function drawOne(d, ghost) {
     }
     case 'long': case 'short': {
       const { x1, x2, ye, yt, ys } = g, xl = Math.min(x1, x2), w = Math.abs(x2 - x1);
-      ctx.setLineDash([]); ctx.fillStyle = 'rgba(8,153,129,.22)'; ctx.fillRect(xl, Math.min(ye, yt), w, Math.abs(yt - ye)); ctx.fillStyle = 'rgba(242,54,69,.22)'; ctx.fillRect(xl, Math.min(ye, ys), w, Math.abs(ys - ye));
+      ctx.setLineDash([]); ctx.fillStyle = 'rgba(8,153,129,.2)'; ctx.fillRect(xl, Math.min(ye, yt), w, Math.abs(yt - ye)); ctx.fillStyle = 'rgba(242,54,69,.2)'; ctx.fillRect(xl, Math.min(ye, ys), w, Math.abs(ys - ye));
       ctx.strokeStyle = '#787b86'; ctx.lineWidth = 1; line([xl, ye, xl + w, ye]);
-      const e = d.pts[0].p, tp = d.pts[1].p, sl = d.pts[2].p, rr = Math.abs(tp - e) / Math.max(Math.abs(e - sl), 1e-12), pct = v => ((v - e) / e * 100).toFixed(2), cx = xl + w / 2;
-      box(cx, yt + (yt < ye ? -4 : 4), `Target: ${fmt(tp)} (${pct(tp)}%) ${fmt(Math.abs(tp - e))}`, '#089981', '#fff', 'center', yt < ye ? 'bottom' : 'top');
-      box(cx, ys + (ys > ye ? 4 : -4), `Stop: ${fmt(sl)} (${pct(sl)}%) ${fmt(Math.abs(e - sl))}`, '#f23645', '#fff', 'center', ys > ye ? 'top' : 'bottom');
-      if (D.sel === d || ghost) box(cx, ye, `${d.type === 'long' ? 'Long' : 'Short'} ${fmt(e)}\nRisk/Reward Ratio: ${rr.toFixed(2)}`, '#2a2e39', '#fff', 'center');
+      const e = d.pts[0].p, tp = d.pts[1].p, sl = d.pts[2].p, rr = Math.abs(tp - e) / Math.max(Math.abs(e - sl), 1e-12), pct = v => Math.abs((v - e) / e * 100).toFixed(2), cx = xl + w / 2;
+      const dragging = D.drag && D.drag.d === d && D.drag.moved, showMid = (D.sel === d || D.hover === d) && !dragging && !ghost;
+      // target above the green box, stop below the red box (outside, so they never sit on the box)
+      box(cx, yt + (yt < ye ? -3 : 3), `Target: ${fmt(tp)} (${pct(tp)}%) ${fmt(Math.abs(tp - e))}`, '#089981', '#fff', 'center', yt < ye ? 'bottom' : 'top', 5, 11);
+      box(cx, ys + (ys > ye ? 3 : -3), `Stop: ${fmt(sl)} (${pct(sl)}%) ${fmt(Math.abs(e - sl))}`, '#f23645', '#fff', 'center', ys > ye ? 'top' : 'bottom', 5, 11);
+      if (showMid) { ctx.font = font(11); const txt = `${d.type === 'long' ? 'Long' : 'Short'} ${fmt(e)} · Risk/Reward ${rr.toFixed(2)}`, tw = ctx.measureText(txt).width + 10, fits = tw < w - 8 && Math.min(Math.abs(yt - ye), Math.abs(ys - ye)) > 10;
+        if (fits) box(cx, ye, txt, 'rgba(42,46,57,.92)', '#fff', 'center', 'middle', 5, 11); else box(xl + w + 8, ye, txt, 'rgba(42,46,57,.92)', '#fff', 'left', 'middle', 5, 11); }
       break;
     }
     case 'drange': case 'prange': case 'dprange': {
@@ -814,7 +824,14 @@ function onMove(e) {
     if (E && E.move && (h < 0 || E.screen)) E.move(d, orig, x - D.drag.sx, y - D.drag.sy);
     else if (E && E.handle && h >= 0) E.handle(d, h, pt, orig);
     else if (h < 0) d.pts = orig.pts.map(p => ({ t: l2t(Math.round(t2l(p.t)) + dl), p: p.p + dp }));
-    else if (d.type === 'long' || d.type === 'short') { if (h === 0) { d.pts[0] = { t: pt.t, p: pt.p }; d.pts[2].t = pt.t; } else if (h === 1) d.pts[1].p = pt.p; else if (h === 2) d.pts[2].p = pt.p; else d.pts[1].t = pt.t; }
+    else if (d.type === 'long' || d.type === 'short') {
+      const o = orig.pts;
+      if (h === 0) { const dp0 = pt.p - o[0].p; d.pts[0] = { t: pt.t, p: pt.p }; d.pts[2].t = pt.t; d.pts[1].p = o[1].p + dp0; d.pts[2].p = o[2].p + dp0; d.pts[1].t = l2t(Math.round(t2l(o[1].t) + t2l(pt.t) - t2l(o[0].t))); } // entry moves the whole position
+      else if (h === 1) { const lng = d.type === 'long'; d.pts[1].p = lng ? Math.max(pt.p, o[0].p) : Math.min(pt.p, o[0].p); }               // target stays on its side
+      else if (h === 2) { const lng = d.type === 'long'; d.pts[2].p = lng ? Math.min(pt.p, o[0].p) : Math.max(pt.p, o[0].p); }               // stop stays on its side
+      else if (h === 3) { if (t2l(pt.t) > t2l(d.pts[0].t)) d.pts[1].t = pt.t; }                                                          // right side: width
+      else if (h === 4) { if (t2l(pt.t) < t2l(d.pts[1].t)) { d.pts[0].t = pt.t; d.pts[2].t = pt.t; } }                                    // left side: start
+    }
     else if (d.type === 'channel' && h === 2) d.off = orig.off + dp;
     else if ((d.type === 'rect' || d.type === 'dprange') && h >= 2) { if (h === 2) { d.pts[0].t = pt.t; d.pts[1].p = pt.p; } else { d.pts[1].t = pt.t; d.pts[0].p = pt.p; } }
     else if (d.type === 'hline') d.pts[0].p = pt.p;
@@ -825,7 +842,7 @@ function onMove(e) {
   }
   if (hoverRAF) return; hoverRAF = requestAnimationFrame(() => {
     hoverRAF = 0; geom(); if (!inPane0(x, y)) { area.style.cursor = ''; return; }
-    if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); const nh = h && h.d ? h.d : null; if (nh !== D.hover) { D.hover = nh; draw(); } area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? 'move' : h.h === -2 ? 'ns-resize' : 'pointer') : cursorCss(D.tool); }
+    if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); const nh = h && h.d ? h.d : null; if (nh !== D.hover) { D.hover = nh; draw(); } area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? (h.d && (h.d.type === 'long' || h.d.type === 'short') ? ['move', 'ns-resize', 'ns-resize', 'ew-resize', 'ew-resize'][h.h] : 'move') : h.h === -2 ? 'ns-resize' : 'pointer') : cursorCss(D.tool); }
   });
 }
 function onUp(e) {

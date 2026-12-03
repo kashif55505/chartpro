@@ -118,7 +118,7 @@ svg{stroke:currentColor;fill:none;stroke-width:1.2;shape-rendering:geometricPrec
 #panel{grid-area:panel;background:var(--chrome);width:320px;display:flex;flex-direction:column;min-height:0}
 .pview{display:flex;flex-direction:column;flex:1;min-height:0}
 .ph{display:flex;align-items:center;padding:6px 8px 6px 14px;border-bottom:1px solid var(--bd);font-size:15px}
-.wlhead,.wli{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr) 64px;gap:6px;padding:0 12px;align-items:center}
+.wlhead,.wli{display:grid;grid-template-columns:max-content minmax(0,1fr) 64px;gap:6px;padding:0 12px;align-items:center}
 .wlhead{color:var(--mut);font-size:12px;height:28px}
 .wlhead span:nth-child(n+2),.wli .n{text-align:right;font-variant-numeric:tabular-nums}
 #wl{flex:1;overflow-y:auto}
@@ -127,8 +127,9 @@ svg{stroke:currentColor;fill:none;stroke-width:1.2;shape-rendering:geometricPrec
 .wli{height:34px;cursor:pointer;position:relative;font-size:13px}
 .wli:hover{background:var(--hov)}
 .wli.on{background:var(--acbg)}
-.wli .s{display:flex;align-items:center;gap:8px;overflow:hidden}
-.wli .s b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wli .s{display:flex;align-items:center;gap:8px}
+.wli .s b{font-weight:500;white-space:nowrap}
+.wli [data-ch],.wlhead span:nth-child(3){display:none}   /* full symbol names: the absolute change column gives way */
 .logo{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:9px;font-weight:700;color:#fff}
 .wli .x{position:absolute;right:4px;top:8px;width:18px;height:18px;border:0;background:#fff;color:var(--mut);border-radius:3px;cursor:pointer;display:none;padding:0;line-height:18px}
 .wli:hover .x{display:block}

@@ -4,7 +4,7 @@ html,body{margin:0;height:100%;background:var(--gap);color:var(--tx);font:14px/1
 button,select,input{font:inherit;color:inherit}
 .hidden{display:none!important}
 .grow{flex:1}
-svg{stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+svg{stroke:currentColor;fill:none;stroke-width:1.2;shape-rendering:geometricPrecision;stroke-linecap:round;stroke-linejoin:round}
 #app{display:grid;height:100vh;gap:4px;grid-template-columns:52px minmax(0,1fr) auto 46px;grid-template-rows:46px minmax(0,1fr) 38px;grid-template-areas:"top top top top" "tools chart panel side" "tools bottom panel side"}
 #top{grid-area:top;background:var(--chrome);display:flex;align-items:center;gap:2px;padding:0 6px;overflow:hidden}
 .tg{display:flex;align-items:center;gap:2px}
@@ -214,3 +214,10 @@ kbd{background:var(--hov);border:1px solid #d1d4dc;border-bottom-width:2px;borde
 .updCard img{width:64px;height:64px;border-radius:14px;margin-bottom:6px}
 .updCard b{font-size:17px;font-weight:600}.updCard span{color:#6a6d78;font-size:13px}
 .updCard .updBar{width:100%;margin-top:10px}
+
+svg.ti{stroke-width:1;overflow:visible}
+#favBar,#dtb{border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.10),0 0 18px 3px rgba(255,255,255,.22),0 4px 14px rgba(0,0,0,.35)}
+#favBar{padding:3px 4px;gap:2px}
+#favBar button{width:36px;height:36px;border-radius:6px}
+#favBar button:hover{background:#f0f3fa}
+#favBar button.on{color:var(--ac);background:var(--acbg)}

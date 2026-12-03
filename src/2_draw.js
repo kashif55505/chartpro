@@ -1,5 +1,6 @@
 // ------------------------------------------------------------------ drawing tools (TradingView-style)
-const I = p => `<svg viewBox="0 0 28 28">${p}</svg>`;
+// 1px strokes moved half a pixel so straight lines land on whole pixels (sharp, like TradingView's icons)
+const I = p => `<svg viewBox="0 0 28 28" class="ti"><g transform="translate(.5 .5)">${p}</g></svg>`;
 const hc = (x, y) => `<circle cx="${x}" cy="${y}" r="1.8" fill="currentColor"/>`;
 const ICON = {
   cross: I('<path d="M14 4v20M4 14h20"/>'), dot: I('<circle cx="14" cy="14" r="3" fill="currentColor"/>'), arrowc: I('<path d="M9 5l12 9-5.5 1 3.4 6.4-2.2 1.2-3.4-6.4L9 20z"/>'),

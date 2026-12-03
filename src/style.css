@@ -1,4 +1,4 @@
-:root{--chrome:#ffffff;--gap:#e0e3eb;--tx:#131722;--mut:#787b86;--hov:#f0f3fa;--ac:#2962ff;--acbg:#e3effd;--up:#089981;--dn:#f23645;--cbg:#0f0f0f;--ctx:#d1d4dc;--bd:#e0e3eb;--shadow:0 2px 4px rgba(0,0,0,.2),0 0 1px rgba(0,0,0,.25)}
+:root{--chrome:#ffffff;--gap:#e0e3eb;--tx:#131722;--mut:#787b86;--hov:#f0f3fa;--ac:#2962ff;--acbg:#e3effd;--up:#089981;--dn:#f23645;--cbg:#ffffff;--ctx:#131722;--lhov:rgba(19,23,34,.05);--lhov2:rgba(19,23,34,.08);--lbd:rgba(19,23,34,.15);--bd:#e0e3eb;--shadow:0 2px 4px rgba(0,0,0,.2),0 0 1px rgba(0,0,0,.25)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--gap);color:var(--tx);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,sans-serif;overflow:hidden;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 button,select,input{font:inherit;color:inherit}
@@ -53,22 +53,22 @@ svg{stroke:currentColor;fill:none;stroke-width:1.2;shape-rendering:geometricPrec
 #legends{position:absolute;inset:0;pointer-events:none;z-index:4}
 .leg{position:absolute;left:10px;color:var(--ctx);font-size:13px;line-height:22px;pointer-events:none}
 .leg .row{display:flex;align-items:center;gap:6px;width:max-content;pointer-events:auto;border-radius:4px;padding:0 4px;margin-left:-4px}
-.leg .row:hover{background:rgba(255,255,255,.06)}
+.leg .row:hover{background:var(--lhov)}
 .leg .ttl{font-size:16px;line-height:26px}
 .leg .ttl b{font-weight:500}
-.leg .lbl{color:#d1d4dc}
+.leg .lbl{color:var(--ctx)}
 .leg .v{font-variant-numeric:tabular-nums}
 .leg .acts{display:none;gap:2px;align-items:center}
 .leg .row:hover .acts{display:flex}
-.leg .acts button{width:22px;height:22px;border:0;background:transparent;color:#d1d4dc;border-radius:3px;cursor:pointer;display:grid;place-items:center;padding:0}
-.leg .acts button:hover{background:rgba(255,255,255,.12)}
+.leg .acts button{width:22px;height:22px;border:0;background:transparent;color:var(--ctx);border-radius:3px;cursor:pointer;display:grid;place-items:center;padding:0}
+.leg .acts button:hover{background:var(--lhov2)}
 .leg .acts svg{width:18px;height:18px}
 .leg .hid{opacity:.45}
 .tag{font-size:11px;line-height:16px;padding:0 6px;border-radius:3px;margin-left:4px}
 .tag.op{color:#22ab94;background:rgba(34,171,148,.15)}.tag.cl{color:#787b86;background:rgba(120,123,134,.2)}.tag.dl{color:#ff9800;background:rgba(255,152,0,.15)}
 .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:4px}
 .u{color:#22ab94}.d{color:#f7525f}
-.collapse{pointer-events:auto;margin-top:2px;width:26px;height:20px;border:1px solid rgba(255,255,255,.15);background:transparent;color:#d1d4dc;border-radius:4px;cursor:pointer;display:grid;place-items:center;padding:0}
+.collapse{pointer-events:auto;margin-top:2px;width:26px;height:20px;border:1px solid var(--lbd);background:transparent;color:var(--ctx);border-radius:4px;cursor:pointer;display:grid;place-items:center;padding:0}
 .collapse svg{width:14px;height:14px}
 /* floating drawing toolbar */
 #dtb{position:absolute;z-index:8;display:flex;align-items:center;gap:1px;background:#fff;border-radius:6px;box-shadow:var(--shadow);padding:2px 4px;height:42px;color:var(--tx)}
@@ -232,3 +232,6 @@ svg.ti{stroke-width:1;overflow:visible}
 .sw{width:34px;height:20px;border-radius:10px;background:#d1d4dc;position:relative;flex:none;margin-left:16px;transition:background .15s}
 .sw i{position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
 .sw.on{background:var(--tx)}.sw.on i{left:17px}
+
+[data-theme=dark]{--lhov:rgba(255,255,255,.06);--lhov2:rgba(255,255,255,.12);--lbd:rgba(255,255,255,.15)}
+[data-theme=light] #favBar,[data-theme=light] #dtb{box-shadow:0 0 0 1px rgba(19,23,34,.06),0 2px 8px rgba(19,23,34,.15),0 0 14px 2px rgba(255,255,255,.9)}

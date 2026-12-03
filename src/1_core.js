@@ -30,9 +30,17 @@ const S = {
   prices: {}, changes: {}, chg: {}, info: {}, meta: {},
   loadingMore: false, noMore: false, unsub: null,
 };
-const CFG_DEFAULT = { up: '#089981', dn: '#f23645', bg: '#0f0f0f', grid: true, gridColor: '#1c1f26', vol: false, countdown: true, watermark: false, legendVals: true };
+// chart colour themes — light (white, TradingView default) or dark
+const THEMES = {
+  light: { bg: '#ffffff', grid: '#f0f3fa', text: '#131722', border: '#e0e3eb', cross: '#9598a1', crossLbl: '#131722', ctx: '#131722', draw: '#131722' },
+  dark: { bg: '#0f0f0f', grid: '#1c1f26', text: '#d1d4dc', border: '#2a2e39', cross: '#9598a1', crossLbl: '#363a45', ctx: '#d1d4dc', draw: '#ffffff' },
+};
+const CFG_DEFAULT = { theme: 'light', up: '#089981', dn: '#f23645', bg: '#ffffff', grid: true, gridColor: '#f0f3fa', vol: false, countdown: true, watermark: false, legendVals: true };
 S.cfg = Object.assign({}, CFG_DEFAULT, store.get('cfg', {}));
 // 1.5.0: start with a clean chart — no volume and no indicators until the user adds them (then remembered)
+// 1.5.5: white chart by default (dark stays available in Settings)
+if (!store.get('light155', false)) { if (S.cfg.bg === '#0f0f0f') { S.cfg.theme = 'light'; S.cfg.bg = THEMES.light.bg; S.cfg.gridColor = THEMES.light.grid; } else if (!S.cfg.theme) S.cfg.theme = 'dark'; store.set('cfg', S.cfg); store.set('light155', true); }
+const TH = () => THEMES[S.cfg.theme] || THEMES.light;
 if (!store.get('clean150', false)) { S.cfg.vol = false; store.set('cfg', S.cfg); store.set('inds3', []); store.set('clean150', true); }
 const src = s => s.split(':')[0];
 const tick = s => s.slice(s.indexOf(':') + 1);
@@ -110,15 +118,16 @@ const feedOf = s => FEEDS[src(s)] || Binance;
 // ------------------------------------------------------------------ chart
 const chart = LC.createChart($('#chart'), {
   autoSize: true,
-  layout: { background: { type: 'solid', color: S.cfg.bg }, textColor: '#d1d4dc', fontSize: 12, fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,sans-serif',
-    panes: { separatorColor: '#2a2e39', separatorHoverColor: 'rgba(41,98,255,.4)', enableResize: true }, attributionLogo: false },
+  layout: { background: { type: 'solid', color: S.cfg.bg }, textColor: TH().text, fontSize: 12, fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,sans-serif',
+    panes: { separatorColor: TH().border, separatorHoverColor: 'rgba(41,98,255,.4)', enableResize: true }, attributionLogo: false },
   grid: { vertLines: { color: S.cfg.gridColor, visible: S.cfg.grid }, horzLines: { color: S.cfg.gridColor, visible: S.cfg.grid } },
-  crosshair: { mode: LC.CrosshairMode.Normal, vertLine: { color: '#9598a1', width: 1, style: 3, labelBackgroundColor: '#363a45' }, horzLine: { color: '#9598a1', width: 1, style: 3, labelBackgroundColor: '#363a45' } },
-  rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: .1, bottom: .12 }, entireTextOnly: true },
-  timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 7, minBarSpacing: .5 },
+  crosshair: { mode: LC.CrosshairMode.Normal, vertLine: { color: TH().cross, width: 1, style: 3, labelBackgroundColor: TH().crossLbl }, horzLine: { color: TH().cross, width: 1, style: 3, labelBackgroundColor: TH().crossLbl } },
+  rightPriceScale: { borderColor: TH().border, scaleMargins: { top: .1, bottom: .12 }, entireTextOnly: true },
+  timeScale: { borderColor: TH().border, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 7, minBarSpacing: .5 },
   localization: { priceFormatter: p => fmt(p) },
 });
 const ts = chart.timeScale();
+document.documentElement.style.setProperty('--cbg', S.cfg.bg); document.documentElement.style.setProperty('--ctx', TH().ctx); document.documentElement.dataset.theme = S.cfg.theme;
 let main = null, vol = null;
 function fmt(p, d = S.dec) { if (p == null || !isFinite(p)) return '—'; return (+p).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
 function fmtP(p) { if (p == null || !isFinite(p)) return '—'; const a = Math.abs(p); const d = a < 0.0001 ? 8 : a < 0.01 ? 6 : a < 1 ? 5 : a < 10 ? 4 : a < 1000 ? 3 : 2; return (+p).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
@@ -166,7 +175,17 @@ function buildMain() {
   vol.setData(S.bars.map(volPt)); vol.applyOptions({ visible: S.cfg.vol });
 }
 const volPt = b => ({ time: b.time, value: b.volume, color: b.close >= b.open ? rgbaA(S.cfg.up, .35) : rgbaA(S.cfg.dn, .35) });
+function applyTheme() {
+  const t = TH(); document.documentElement.style.setProperty('--ctx', t.ctx); document.documentElement.dataset.theme = S.cfg.theme;
+  chart.applyOptions({ layout: { textColor: t.text, panes: { separatorColor: t.border } }, rightPriceScale: { borderColor: t.border }, timeScale: { borderColor: t.border },
+    crosshair: { vertLine: { color: t.cross, labelBackgroundColor: t.crossLbl }, horzLine: { color: t.cross, labelBackgroundColor: t.crossLbl } } });
+}
+function setTheme(name) {
+  const from = TH().draw, to = THEMES[name].draw;   // drawings in the default text colour follow the theme
+  if (from !== to && typeof D !== 'undefined') { let ch = false; D.list.forEach(d => { if ((d.color || '').toLowerCase() === from) { d.color = to; ch = true; } }); if (ch) saveDrawings(); }
+  S.cfg.theme = name; S.cfg.bg = THEMES[name].bg; S.cfg.gridColor = THEMES[name].grid; applyCfg(); }
 function applyCfg() {
+  applyTheme();
   chart.applyOptions({ layout: { background: { type: 'solid', color: S.cfg.bg } }, grid: { vertLines: { color: S.cfg.gridColor, visible: S.cfg.grid }, horzLines: { color: S.cfg.gridColor, visible: S.cfg.grid } } });
   document.documentElement.style.setProperty('--cbg', S.cfg.bg);
   store.set('cfg', S.cfg); buildMain(); if (typeof buildIndicators === 'function') buildIndicators();

@@ -307,7 +307,7 @@ function tooltip(d, x, y) { if (!d.text) return; const tb = textBox({ ...d, size
 const scrMove = (d, orig, dx, dy) => { d.ax = Math.max(0, Math.min(.98, orig.ax + dx / G.PW)); d.ay = Math.max(.02, Math.min(1, orig.ay + dy / G.PH)); };
 const scrInit = (d, pt) => { const x = t2x(pt.t), y = p2y(pt.p); d.ax = x != null ? x / G.PW : .5; d.ay = y != null ? y / G.PH : .5; };
 def('atext', { icon: '<path d="M7 7h14M14 7v15"/><rect x="3" y="3" width="22" height="22" rx="2" stroke-dasharray="2 2"/>', screen: true,
-  init: (d, pt) => { scrInit(d, pt); d.text = ''; d.color = '#ffffff'; d.size = 14; },
+  init: (d, pt) => { scrInit(d, pt); d.text = ''; d.color = TH().draw; d.size = 14; },
   geo(d, P, g) { const tb = textBox(d, 0, 0, 0); g.cb = [P[0][0], P[0][1] - d.size, tb.w + 4, tb.h]; g.boxes.push(g.cb); g.handles = []; g.tb = tb; },
   draw(d, g, P) { drawLines(g.tb.lines, P[0][0], P[0][1] - d.size, g.tb.lh, d.color, d); if (D.sel === d) { stroke('#2962ff', 1, 1); ctx.strokeRect(...g.cb); } },
   move: scrMove,

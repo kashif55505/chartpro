@@ -149,7 +149,7 @@ function newDrawing(type, pt) {
   if (['xabcd', 'abcd', 'ew5', 'ew3'].includes(type)) { d.color = type.startsWith('ew') ? '#3179f5' : '#2962ff'; d.fill = 'rgba(41,98,255,0.15)'; }
   if (type === 'brush') { d.color = '#2962ff'; d.width = 2; }
   if (type === 'hl') { d.color = '#f9a825'; d.width = 14; }
-  if (type === 'text') { d.text = ''; d.color = '#ffffff'; d.size = 14; }
+  if (type === 'text') { d.text = ''; d.color = TH().draw; d.size = 14; }
   if (type === 'callout') { d.text = ''; d.color = '#ffffff'; d.size = 14; d.fill = 'rgba(41,98,255,1)'; }
   if (type === 'plabel') { d.color = '#2962ff'; d.size = 13; }
   if (type === 'arrowup') { d.color = '#089981'; d.text = ''; d.size = 13; }
@@ -306,7 +306,7 @@ function drawOne(d, ghost) {
       box(lx, ly, txt, col, '#fff', 'center', d.type === 'drange' ? 'top' : up ? 'bottom' : 'top'); break;
     }
     case 'brush': case 'hl': ctx.globalAlpha = d.type === 'hl' ? 0.45 : 1; ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.globalAlpha = 1; break;
-    case 'text': case 'emoji': { ctx.font = font(d.size, d.bold, d.italic); ctx.fillStyle = d.color || '#fff'; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; (d.text || 'Text').split('\n').forEach((l, i) => ctx.fillText(l, P[0][0], P[0][1] + i * (d.size + 4))); if (D.sel === d) { ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeStyle = '#2962ff'; ctx.strokeRect(...g.boxes[0]); } break; }
+    case 'text': case 'emoji': { ctx.font = font(d.size, d.bold, d.italic); ctx.fillStyle = d.color || TH().draw; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; (d.text || 'Text').split('\n').forEach((l, i) => ctx.fillText(l, P[0][0], P[0][1] + i * (d.size + 4))); if (D.sel === d) { ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeStyle = '#2962ff'; ctx.strokeRect(...g.boxes[0]); } break; }
     case 'callout': { const [x, y, w, h] = g.cb; ctx.fillStyle = d.fill || '#2962ff'; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(x + 8, y + h / 2 - 6); ctx.lineTo(x + 8, y + h / 2 + 6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill(); ctx.font = font(d.size, d.bold, d.italic); ctx.fillStyle = d.color; ctx.textBaseline = 'middle'; (d.text || 'Text').split('\n').forEach((l, i) => ctx.fillText(l, x + 10, y + 7 + (d.size + 5) * i + (d.size + 5) / 2)); break; }
     case 'plabel': { const [x, y, w, h] = g.cb; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(x + 6, y + h - 2); ctx.lineTo(x + 14, y + h); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill(); ctx.font = font(d.size); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(fmt(d.pts[0].p), x + 8, y + h / 2); break; }
     case 'arrowup': case 'arrowdn': { const [x, y] = P[0], s = d.type === 'arrowup' ? 1 : -1; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 9, y + s * 10); ctx.lineTo(x + 4, y + s * 10); ctx.lineTo(x + 4, y + s * 24); ctx.lineTo(x - 4, y + s * 24); ctx.lineTo(x - 4, y + s * 10); ctx.lineTo(x - 9, y + s * 10); ctx.closePath(); ctx.fill(); if (d.text) { ctx.font = font(d.size); ctx.textAlign = 'center'; ctx.textBaseline = s > 0 ? 'top' : 'bottom'; ctx.fillText(d.text, x, y + s * 28); ctx.textAlign = 'left'; } break; }
@@ -635,11 +635,12 @@ function drawingMenu(d, x, y) {
 function chartMenu(x, y) {
   openMenu(`<div class="mi" data-m="reset">${ICON.zoom}Reset chart view<span class="k">Alt+R</span></div>${D.clip ? `<div class="mi" data-m="paste">${ICON.clone}Paste<span class="k">Ctrl+V</span></div>` : ''}<div class="msep"></div>
     <div class="mi" data-m="hidden">${ICON.eye}Show hidden drawings</div><div class="mi danger" data-m="rd">${ICON.trash}Remove drawings</div><div class="mi danger" data-m="ri">${ICON.trash}Remove indicators</div><div class="msep"></div>
-    <div class="mi" data-m="settings">${ICON.gear}Chart settings…</div>`, x, y, e => {
+    <div class="mi" data-m="theme">${ICON.eye}${S.cfg.theme === 'dark' ? 'Light (white) chart' : 'Dark chart'}</div><div class="mi" data-m="settings">${ICON.gear}Chart settings…</div>`, x, y, e => {
     const it = e.target.closest('[data-m]'); if (!it) return; const m = it.dataset.m; closeMenu();
     if (m === 'reset') resetView(); if (m === 'paste') pasteDrawing(); if (m === 'rd') removeAll('drawings'); if (m === 'ri') removeAll('indicators');
     if (m === 'hidden') { D.list.forEach(d => d.hidden = false); D.hide = false; saveDrawings(); renderTools(); draw(); }
     if (m === 'settings') chartSettings();
+    if (m === 'theme') { setTheme(S.cfg.theme === 'dark' ? 'light' : 'dark'); renderLegends(); draw(); }
   });
 }
 function pasteDrawing() {

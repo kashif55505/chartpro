@@ -221,3 +221,14 @@ svg.ti{stroke-width:1;overflow:visible}
 #favBar button{width:36px;height:36px;border-radius:6px}
 #favBar button:hover{background:#f0f3fa}
 #favBar button.on{color:var(--ac);background:var(--acbg)}
+.menu.fly .mi{height:40px;font-size:14px}
+.mi .star{margin-left:auto;padding-left:14px;display:grid;place-items:center;visibility:hidden}
+.mi:hover .star,.mi .star.f{visibility:visible}
+.mi .star svg.st{width:18px;height:18px;stroke:#b2b5be;fill:none;stroke-width:1.2}
+.mi .star:hover svg.st{stroke:var(--tx)}
+.mi .star.f svg.st{fill:var(--tx);stroke:var(--tx)}
+.mi .k+.star{margin-left:0}
+.mi.tgl{justify-content:space-between;cursor:pointer}
+.sw{width:34px;height:20px;border-radius:10px;background:#d1d4dc;position:relative;flex:none;margin-left:16px;transition:background .15s}
+.sw i{position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--tx)}.sw.on i{left:17px}

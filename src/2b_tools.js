@@ -409,4 +409,49 @@ def('image', { icon: '<rect x="4" y="6" width="20" height="16" rx="2"/><circle c
     if (D.sel === d) { stroke('#2962ff', 1, 1); ctx.strokeRect(x, y, w, h); }
   },
 });
+
+// AI range: pick a stretch of bars and get an automatic summary of it (trend, change, volatility, extremes)
+function rangeStats(a, b) {
+  const B = bars(); a = clampL(a); b = clampL(b); if (a > b) [a, b] = [b, a]; const xs = B.slice(a, b + 1); if (xs.length < 2) return null;
+  let hi = -Infinity, lo = Infinity, hiI = a, loI = a, vol = 0, tr = 0, peak = xs[0].close, dd = 0, up = 0;
+  xs.forEach((x, i) => { if (x.high > hi) { hi = x.high; hiI = a + i; } if (x.low < lo) { lo = x.low; loI = a + i; } vol += x.volume || 0; tr += x.high - x.low; if (x.close >= x.open) up++; peak = Math.max(peak, x.close); dd = Math.max(dd, (peak - x.close) / peak); });
+  const n = xs.length, mx = (n - 1) / 2, my = xs.reduce((s, x) => s + x.close, 0) / n; let sxy = 0, sxx = 0, syy = 0; xs.forEach((x, i) => { sxy += (i - mx) * (x.close - my); sxx += (i - mx) ** 2; syy += (x.close - my) ** 2; });
+  const slope = sxy / sxx, r2 = syy ? (sxy * sxy) / (sxx * syy) : 0, ch = xs[n - 1].close - xs[0].open, chp = ch / xs[0].open * 100, atr = tr / n;
+  const trend = r2 < 0.25 ? 'Sideways / ranging' : slope > 0 ? (r2 > 0.6 ? 'Strong uptrend' : 'Uptrend') : (r2 > 0.6 ? 'Strong downtrend' : 'Downtrend');
+  return { a, b, n, hi, lo, hiI, loI, ch, chp, atr, vol, up, dd, trend, r2, first: xs[0], last: xs[n - 1] };
+}
+def('airange', { icon: '<path d="M5 6v16M23 6v16"/><path d="M14 8l1.6 4.4L20 14l-4.4 1.6L14 20l-1.6-4.4L8 14l4.4-1.6z"/>',
+  init: d => { d.color = '#7e57c2'; },
+  geo(d, P, g) { const [a, b] = P; if (!b) { g.segs.push([a[0], 0, a[0], G.PH]); return; } const x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]); g.r = [x1, 0, x2 - x1, G.PH]; g.boxes.push([x1, 0, x2 - x1, G.PH]); g.handles = [[a[0], G.PH / 2], [b[0], G.PH / 2]]; g.st = rangeStats(t2l(d.pts[0].t), t2l(d.pts[1].t)); },
+  handle(d, h, pt) { d.pts[h] = { t: pt.t, p: pt.p }; },
+  draw(d, g) {
+    if (!g.r) { stroke(d.color, 1, 1); g.segs.forEach(line); return; }
+    const [x, , w] = g.r; ctx.fillStyle = withAlpha(d.color, .08); ctx.fillRect(x, 0, w, G.PH); stroke(d.color, 1, 0); line(L(x, 0, x, G.PH)); line(L(x + w, 0, x + w, G.PH));
+    const s = g.st; if (!s) return;
+    const yh = p2y(s.hi), yl = p2y(s.lo); stroke(d.color, 1, 1); line(L(x, yh, x + w, yh)); line(L(x, yl, x + w, yl));
+    const rows = [['Trend', s.trend], ['Change', `${s.ch >= 0 ? '+' : ''}${fmt(s.ch)} (${s.chp >= 0 ? '+' : ''}${s.chp.toFixed(2)}%)`], ['High / Low', `${fmt(s.hi)} / ${fmt(s.lo)}`], ['Range', `${fmt(s.hi - s.lo)} (${((s.hi - s.lo) / s.lo * 100).toFixed(2)}%)`], ['Avg bar range', fmt(s.atr)], ['Bars', `${s.n} (${s.up} up, ${s.n - s.up} down)`], ['Max drawdown', (s.dd * 100).toFixed(2) + '%']];
+    if (s.vol) rows.push(['Volume', fmtN ? fmtN(s.vol) : String(Math.round(s.vol))]);
+    ctx.font = font(12); const lw = Math.max(...rows.map(r => ctx.measureText(r[0]).width)), vw = Math.max(...rows.map(r => ctx.measureText(r[1]).width)), bw = lw + vw + 34, bh = rows.length * 18 + 34;
+    let bx = x + w + 10; if (bx + bw > G.PW) bx = Math.max(4, x - bw - 10); const by = Math.max(8, Math.min(G.PH - bh - 8, (yh + yl) / 2 - bh / 2));
+    ctx.fillStyle = 'rgba(255,255,255,.97)'; ctx.strokeStyle = withAlpha(d.color, .6); ctx.lineWidth = 1; ctx.setLineDash([]); ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
+    ctx.font = font(12, true); ctx.fillStyle = d.color; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText('✦ Range summary', bx + 12, by + 16);
+    rows.forEach((r, i) => { const yy = by + 36 + i * 18; ctx.font = font(12); ctx.fillStyle = '#787b86'; ctx.fillText(r[0], bx + 12, yy); ctx.fillStyle = i === 1 ? (s.ch >= 0 ? '#089981' : '#f23645') : '#131722'; ctx.font = font(12, i === 0); ctx.fillText(r[1], bx + 22 + lw, yy); });
+  },
+});
+// Post: a small social-post style card; Idea: a light-bulb marker that shows its text on hover
+def('post', { icon: '<rect x="4" y="4" width="20" height="20" rx="3"/><path d="M9 9l10 10M19 9L9 19"/>',
+  init: d => { d.text = ''; d.color = '#131722'; d.size = 13; },
+  geo(d, P, g) { const tb = textBox({ ...d, text: d.text || 'Post' }, 0, 0, 0); const [x, y] = P[0], w = Math.max(180, tb.w + 24), h = tb.h + 44; g.cb = [x, y - h, w, h]; g.boxes.push(g.cb); g.tb = tb; g.handles = [P[0]]; },
+  draw(d, g) {
+    const [bx, by, w, h] = g.cb; ctx.fillStyle = '#fff'; ctx.strokeStyle = D.sel === d ? '#2962ff' : '#d1d4dc'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.beginPath(); ctx.roundRect(bx, by, w, h, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#131722'; ctx.beginPath(); ctx.arc(bx + 18, by + 18, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = font(10, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('CP', bx + 18, by + 18.5); ctx.textAlign = 'left';
+    ctx.fillStyle = '#131722'; ctx.font = font(12, true); ctx.fillText('ChartPro', bx + 34, by + 14); ctx.fillStyle = '#787b86'; ctx.font = font(11); ctx.fillText(disp(S.symbol) + ' · ' + S.tf, bx + 34, by + 27);
+    drawLines(g.tb.lines.map(l => l || ' '), bx + 12, by + 36, g.tb.lh, d.text ? '#131722' : '#9598a1', d);
+  },
+});
+def('idea', { icon: '<path d="M10 17a6 6 0 118 0c-1 1-1.5 2-1.5 3h-5c0-1-.5-2-1.5-3zM11.5 23h5"/><path d="M14 13v3"/>',
+  init: d => { d.text = ''; d.color = '#ff9800'; d.size = 13; },
+  geo(d, P, g) { g.boxes.push([P[0][0] - 11, P[0][1] - 24, 22, 26]); g.cb = [P[0][0] + 14, P[0][1] - 40, 200, 24]; g.handles = []; },
+  draw(d, g, P) { const [x, y] = P[0]; ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(x, y - 14, 9, 0, 7); ctx.fill(); ctx.fillRect(x - 4, y - 6, 8, 5); ctx.fillStyle = '#fff'; ctx.font = font(11, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', x, y - 13.5); ctx.textAlign = 'left'; if (D.sel === d || D.hover === d) tooltip(d, x, y - 4); },
+});
 }

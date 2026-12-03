@@ -50,12 +50,13 @@ const TOOL_GROUPS = [
     ['avwap', 'Anchored VWAP', 1], ['frvp', 'Fixed range volume profile', 2], ['avp', 'Anchored volume profile', 1], ['prange', 'Price range', 2], ['drange', 'Date range', 2], ['dprange', 'Date and price range', 2]] },
   { id: 'g_shape', tip: 'Geometric shapes', secs: { brush: 'Brushes', arrowmk: 'Arrows', rect: 'Shapes' }, tools: [['brush', 'Brush', 0], ['hl', 'Highlighter', 0], ['arrowmk', 'Arrow marker', 2], ['arrow', 'Arrow', 2], ['arrowup', 'Arrow mark up', 1], ['arrowdn', 'Arrow mark down', 1],
     ['rect', 'Rectangle', 2, 'Alt + Shift + R'], ['rotrect', 'Rotated rectangle', 3], ['path', 'Path', -1], ['circle', 'Circle', 2], ['ellipse', 'Ellipse', 2], ['polyline', 'Polyline', -1], ['tri3', 'Triangle', 3], ['arc', 'Arc', 3], ['curve', 'Curve', 3], ['dcurve', 'Double curve', 4]] },
-  { id: 'g_text', tip: 'Annotation tools', secs: { text: 'Text and notes', image: 'Content' }, tools: [['text', 'Text', 1], ['note', 'Note', 1], ['pnote', 'Price note', 2], ['pin', 'Pin', 1], ['table', 'Table', 1], ['callout', 'Callout', 2], ['comment', 'Comment', 1], ['plabel', 'Price label', 1], ['signpost', 'Signpost', 1], ['flag', 'Flag mark', 1], ['image', 'Image', 2]] },
+  { id: 'g_text', tip: 'Annotation tools', secs: { text: 'Text and notes', image: 'Content' }, tools: [['text', 'Text', 1], ['note', 'Note', 1], ['pnote', 'Price note', 2], ['pin', 'Pin', 1], ['table', 'Table', 1], ['callout', 'Callout', 2], ['comment', 'Comment', 1], ['plabel', 'Price label', 1], ['signpost', 'Signpost', 1], ['flag', 'Flag mark', 1], ['image', 'Image', 2], ['post', 'Post', 1], ['idea', 'Idea', 1]] },
   { id: 'g_emoji', tip: 'Icons', tools: [['emoji', 'Icon', 1]] },
+  { id: 'g_ai', hidden: true, tools: [['airange', 'AI range', 2]] },
   { id: 'g_old', hidden: true, tools: [['atext', 'Anchored text', 1], ['anote', 'Anchored note', 1]] },  // kept so old drawings still work
 ];
 const EXT = {}; // extra tools registered in 2b_tools.js
-const TEXT_EDIT = new Set(['text', 'callout', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'table']);
+const TEXT_EDIT = new Set(['text', 'callout', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'table', 'post', 'idea']);
 const TOOL = {}; TOOL_GROUPS.forEach(g => g.tools.forEach(([id, name, n, key]) => TOOL[id] = { id, name, n, key, g: g.id }));
 const EMOJIS = ['🚀', '📈', '📉', '🔥', '⭐', '✅', '❌', '⚠️', '💰', '🎯', '👀', '🐂', '🐻', '💎', '⏰', '📌', '🙂', '😎', '😱', '🤔', '👍', '👎', '❤️', '⚡'];
 const FIB_LEVELS = () => [[0, '#787b86'], [0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#9c27b0', 0], [4.236, '#e91e63', 0]].map(([v, c, on]) => ({ v, c, on: on !== 0 }));
@@ -65,7 +66,7 @@ const FILL_TYPES = ['rect', 'circle', 'tri3', 'channel', 'xabcd', 'callout', 'dr
 const TEXT_TYPES = ['text', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'emoji', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'pnote'];
 
 const D = {
-  tool: 'cross', cursor: store.get('cursor', 'cross'), list: [], sel: null, multi: [], trail: [], mouse: null, snapInd: store.get('snapInd', false), lockInd: false, rmLocked: store.get('rmLocked', true), creating: null, drag: null, measure: null, zoomBox: null,
+  tool: 'cross', cursor: store.get('cursor', 'cross'), list: [], sel: null, multi: [], trail: [], mouse: null, snapInd: store.get('snapInd', false), longTip: store.get('longTip', true), lockInd: false, rmLocked: store.get('rmLocked', true), creating: null, drag: null, measure: null, zoomBox: null,
   magnet: store.get('magnet', 0), stay: false, lockAll: false, hide: false, hideInd: false, undo: [], redo: [],
   last: store.get('lastTool', {}), favs: store.get('favs', ['trend', 'hline', 'fib', 'rect', 'long', 'text']), clip: null,
 };
@@ -356,6 +357,7 @@ function countdown() {
 let drawExtra = () => {};
 // Demonstration / Magic cursors
 function drawPointer() {
+  if (D.lt) valuesTip(...D.lt);
   if (!D.mouse || !inPane0(...D.mouse)) return;
   const [x, y] = D.mouse;
   if (D.tool === 'demo') { ctx.setLineDash([]); ctx.fillStyle = D.mdown ? 'rgba(242,54,69,.35)' : 'rgba(242,54,69,.22)'; ctx.beginPath(); ctx.arc(x, y, D.mdown ? 22 : 18, 0, 7); ctx.fill(); ctx.fillStyle = '#f23645'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
@@ -364,6 +366,17 @@ function drawPointer() {
     for (let i = 1; i < D.trail.length; i++) { const [x1, y1] = D.trail[i - 1], [x2, y2, t] = D.trail[i], a = Math.max(0, 1 - (now - t) / 700); ctx.strokeStyle = `rgba(242,54,69,${a})`; ctx.lineWidth = 2 + 4 * a; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
     ctx.lineCap = 'butt';
   }
+}
+// "Values tooltip on long press": hold the mouse on the chart to see the bar's values
+function valuesTip(x, y) {
+  const i = Math.round(ts.coordinateToLogical(x)), b = S.bars[Math.max(0, Math.min(S.bars.length - 1, i))]; if (!b) return;
+  const pv = S.bars[S.bars.indexOf(b) - 1], ch = pv ? b.close - pv.close : b.close - b.open, chp = ch / (pv ? pv.close : b.open) * 100;
+  const rows = [['Date', fmtDate(b.time)], ['Open', fmt(b.open)], ['High', fmt(b.high)], ['Low', fmt(b.low)], ['Close', fmt(b.close)], ['Change', `${ch >= 0 ? '+' : ''}${fmt(ch)} (${chp >= 0 ? '+' : ''}${chp.toFixed(2)}%)`]];
+  if (b.volume) rows.push(['Vol', fmtN(b.volume)]);
+  ctx.font = font(12); const lw = Math.max(...rows.map(r => ctx.measureText(r[0]).width)), vw = Math.max(...rows.map(r => ctx.measureText(r[1]).width)), w = lw + vw + 30, h = rows.length * 19 + 14;
+  let bx = x + 16, by = y + 16; if (bx + w > G.PW) bx = x - w - 16; if (by + h > G.PH) by = Math.max(4, y - h - 16);
+  ctx.fillStyle = 'rgba(255,255,255,.98)'; ctx.strokeStyle = '#d1d4dc'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.beginPath(); ctx.roundRect(Math.round(bx) + .5, Math.round(by) + .5, w, h, 6); ctx.fill(); ctx.stroke();
+  ctx.textBaseline = 'middle'; rows.forEach((r, k) => { const yy = Math.round(by + 16 + k * 19); ctx.textAlign = 'left'; ctx.fillStyle = '#787b86'; ctx.font = font(12); ctx.fillText(r[0], Math.round(bx + 10), yy); ctx.textAlign = 'right'; ctx.fillStyle = k === 5 ? (ch >= 0 ? S.cfg.up : S.cfg.dn) : '#131722'; ctx.fillText(r[1], Math.round(bx + w - 10), yy); }); ctx.textAlign = 'left';
 }
 let trailRAF = 0;
 function kickTrail() { if (trailRAF) return; const step = () => { const now = performance.now(); D.trail = D.trail.filter(p => now - p[2] < 700); draw(); trailRAF = D.trail.length ? requestAnimationFrame(step) : 0; }; trailRAF = requestAnimationFrame(step); }
@@ -430,7 +443,7 @@ function renderTools() {
     h += btn(active, ICON[active], TOOL[active].name + (TOOL[active].key ? ` (${TOOL[active].key.replace(/ /g, '')})` : ''), g.tools.some(t => t[0] === D.tool), g.id, g.tip || (g.id === 'g_cursor' ? 'Cursors' : ''));
     if (g.id === 'g_emoji') h += '<hr>';
   });
-  h += btn('measure', ICON.measure, 'Measure', D.tool === 'measure') + btn('zoom', ICON.zoom, 'Zoom in', D.tool === 'zoom') + '<hr>';
+  h += btn('airange', ICON.airange, 'AI range — select a range of bars to get an automatic summary of it', D.tool === 'airange') + btn('measure', ICON.measure, 'Measure', D.tool === 'measure') + btn('zoom', ICON.zoom, 'Zoom in', D.tool === 'zoom') + '<hr>';
   h += btn('magnet', D.magnet === 2 ? ICON.magnet2 : ICON.magnet, 'Magnet mode snaps drawings placed near price bars to the closest OHLC value', !!D.magnet, 'g_magnet', 'Magnets');
   h += btn('stay', ICON.stay, 'Keep drawing', D.stay);
   h += btn('lockall', D.lockAll ? ICON.lockall : ICON.unlock, 'Lock drawings and indicators', D.lockAll, 'g_lock', 'Lock options');
@@ -489,8 +502,12 @@ function openFly(gid, anchor) {
       const it = e.target.closest('[data-v]'); if (!it) return; if (it.dataset.v === 'locked') { D.rmLocked = !D.rmLocked; store.set('rmLocked', D.rmLocked); closeMenu(); return; } removeAll(it.dataset.v); closeMenu(); }); }
   if (gid === 'g_emoji') return iconPicker(x, y);
   const g = TOOL_GROUPS.find(g => g.id === gid);
-  openMenu(g.tools.map(([id, name, n, key]) => (g.secs && g.secs[id] ? `<div class="mh">${g.secs[id]}</div>` : '') + `<div class="mi ${D.tool === id ? 'act' : ''}" data-id="${id}">${ICON[id]}<span>${name}</span>${key ? `<span class="k">${key}</span>` : ''}${n !== undefined ? `<span class="star ${D.favs.includes(id) ? 'f' : ''}" data-fav="${id}" title="${D.favs.includes(id) ? 'Remove from favorites' : 'Add to favorites'}">${D.favs.includes(id) ? '★' : '☆'}</span>` : ''}</div>`).join(''), x, y, e => {
-    const f = e.target.closest('[data-fav]'); if (f) { const id = f.dataset.fav; D.favs = D.favs.includes(id) ? D.favs.filter(x => x !== id) : [...D.favs, id]; store.set('favs', D.favs); f.classList.toggle('f'); f.textContent = D.favs.includes(id) ? '★' : '☆'; renderFavBar(); return; }
+  const STAR = '<svg viewBox="0 0 18 18" class="st"><path d="M9 2l2.1 4.5 4.9.6-3.6 3.4.9 4.9L9 13l-4.3 2.4.9-4.9L2 7.1l4.9-.6z"/></svg>';
+  let html = g.tools.map(([id, name, n, key]) => (g.secs && g.secs[id] ? `<div class="mh">${g.secs[id]}</div>` : '') + (gid === 'g_cursor' && id === 'eraser' ? '<div class="msep"></div>' : '') + `<div class="mi ${D.tool === id ? 'act' : ''}" data-id="${id}">${ICON[id]}<span>${name}</span>${key ? `<span class="k">${key}</span>` : ''}${n !== undefined ? `<span class="star ${D.favs.includes(id) ? 'f' : ''}" data-fav="${id}" title="${D.favs.includes(id) ? 'Remove from favorites' : 'Add to favorites'}">${STAR}</span>` : ''}</div>`).join('');
+  if (gid === 'g_cursor') html += `<div class="msep"></div><div class="mi tgl" data-v="longtip"><span>Values tooltip on long press</span><span class="sw ${D.longTip ? 'on' : ''}"><i></i></span></div>`;
+  openMenu(html, x, y, e => {
+    const lt = e.target.closest('[data-v=longtip]'); if (lt) { D.longTip = !D.longTip; store.set('longTip', D.longTip); lt.querySelector('.sw').classList.toggle('on', D.longTip); return; }
+    const f = e.target.closest('[data-fav]'); if (f) { const id = f.dataset.fav; D.favs = D.favs.includes(id) ? D.favs.filter(x => x !== id) : [...D.favs, id]; store.set('favs', D.favs); f.classList.toggle('f', D.favs.includes(id)); renderFavBar(); return; }
     const it = e.target.closest('[data-id]'); if (!it) return; setTool(it.dataset.id); closeMenu();
   }, 'fly');
 }
@@ -707,6 +724,7 @@ function onDown(e) {
   geom(); const [x, y] = local(e);
   if (D.measure && !D.creating) { D.measure = null; draw(); if (D.tool !== 'measure' && !e.shiftKey) return; }
   if (!inPane0(x, y)) return;                                     // axes keep their normal behaviour (drag to scale)
+  if (D.longTip && isCursorTool() && e.button === 0 && !e.shiftKey) { clearTimeout(D.ltTimer); D.ltStart = [x, y]; D.ltTimer = setTimeout(() => { D.ltTimer = 0; if (D.drag || D.creating) return; D.lt = D.mouse || [x, y]; chart.applyOptions({ handleScroll: false, handleScale: false }); draw(); }, 450); }
   const pt = ptAt(x, y);
   const startMeasure = D.tool === 'measure' || (e.shiftKey && !isDrawTool(D.tool));
   if ((isDrawTool(D.tool) || startMeasure || D.tool === 'zoom') && pt.t != null) {
@@ -768,6 +786,8 @@ function onMove(e) {
   if (!D.creating && !D.drag && !D.zoomBox && e.target.closest && !e.target.closest('#chartArea')) return;
   const [x, y] = local(e);
   D.mouse = [x, y];
+  if (D.ltTimer && D.ltStart && Math.hypot(x - D.ltStart[0], y - D.ltStart[1]) > 5) { clearTimeout(D.ltTimer); D.ltTimer = 0; }
+  if (D.lt) { D.lt = [x, y]; draw(); return; }
   if (D.tool === 'magic' && !D.drag) { D.trail.push([x, y, performance.now()]); if (D.trail.length > 80) D.trail.shift(); kickTrail(); }
   else if (D.tool === 'demo') draw();
   if (D.zoomBox) { D.zoomBox.x2 = x; draw(); return; }
@@ -823,7 +843,7 @@ function onUp(e) {
 }
 area.addEventListener('mousedown', onDown, true);
 area.addEventListener('mousedown', () => { D.mdown = true; if (D.tool === 'demo') draw(); }, true);
-window.addEventListener('mouseup', () => { if (D.mdown) { D.mdown = false; if (D.tool === 'demo') draw(); } });
+window.addEventListener('mouseup', () => { clearTimeout(D.ltTimer); D.ltTimer = 0; if (D.lt) { D.lt = null; chart.applyOptions({ handleScroll: true, handleScale: true }); draw(); } if (D.mdown) { D.mdown = false; if (D.tool === 'demo') draw(); } });
 area.addEventListener('mouseleave', () => { D.mouse = null; if (D.tool === 'demo' || D.tool === 'magic') draw(); });
 area.addEventListener('touchstart', e => { if (!e.target.closest(UI_SEL)) onDown(e); }, { capture: true, passive: false });
 window.addEventListener('mousemove', onMove);

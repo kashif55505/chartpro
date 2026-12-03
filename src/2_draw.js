@@ -164,6 +164,9 @@ function newDrawing(type, pt) {
   if (['xabcd', 'abcd', 'ew5', 'ew3'].includes(type)) { d.color = type.startsWith('ew') ? '#3179f5' : '#2962ff'; d.fill = 'rgba(41,98,255,0.15)'; }
   if (type === 'brush') { d.color = '#2962ff'; d.width = 2; }
   if (type === 'hl') { d.color = '#f9a825'; d.width = 14; }
+  if (D.penMode && ['brush', 'hl', 'trend', 'arrow', 'text'].includes(type)) {   // drawing pen panel: its colour and size
+    d.pen = true; d.color = D.penColor; d.width = type === 'hl' ? D.penSize * 5 + 6 : D.penSize; if (type === 'text') d.size = 12 + D.penSize * 2;
+  }
   if (type === 'text') { d.text = ''; d.color = TH().draw; d.size = 14; }
   if (type === 'callout') { d.text = ''; d.color = '#ffffff'; d.size = 14; d.fill = 'rgba(41,98,255,1)'; }
   if (type === 'plabel') { d.color = '#2962ff'; d.size = 13; }
@@ -748,7 +751,7 @@ function editText(d) {
 let extraHit = () => null;
 const local = e => { const r = chartEl.getBoundingClientRect(); const p = e.touches ? e.touches[0] || e.changedTouches[0] : e; return [p.clientX - r.left, p.clientY - r.top]; };
 const inPane0 = (x, y) => x >= 0 && y >= 0 && x <= G.PW && y <= G.PH;
-const UI_SEL = '#dtb,#textEdit,#legends .row,#legends button,#favBar,.menu';
+const UI_SEL = '#dtb,#textEdit,#legends .row,#legends button,#favBar,#penBar,.menu';
 function onDown(e) {
   if (e.target.closest && e.target.closest(UI_SEL)) return;     // clicks on our own toolbars never reach the chart
   if (e.button === 2) return;
@@ -769,7 +772,7 @@ function onDown(e) {
     if (n <= 1 && n !== -1) {
       if (TEXT_EDIT.has(type)) { D.sel = d; editText(d); }
       else { pushUndo(); D.list.push(d); saveDrawings(); select(d); if (['arrowup', 'arrowdn', 'flag'].includes(type)) {} }
-      if (!D.stay) setTool(D.cursor); draw(); return;
+      if (!D.stay && !D.penMode) setTool(D.cursor); draw(); return;
     }
     if (n > 1 || n === -1) d.pts.push({ ...pt });
     D.creating = { d, stage: 1, x, y, n, measure: startMeasure }; chart.applyOptions({ handleScroll: false, handleScale: false }); draw(); return;
@@ -808,8 +811,8 @@ function advance(finishVar) {
     if (c.measure) { D.measure = d; draw(); return; }
     if (EXT[d.type] && EXT[d.type].finish) EXT[d.type].finish(d);
     if (TEXT_EDIT.has(d.type)) { D.sel = d; editText(d); }
-    else { pushUndo(); D.list.push(d); saveDrawings(); select(d); }
-    if (!D.stay) setTool(D.cursor);
+    else { pushUndo(); D.list.push(d); saveDrawings(); if (!D.penMode) select(d); }
+    if (!D.stay && !D.penMode) setTool(D.cursor);
   } else { c.d.pts.push({ ...c.d.pts[c.stage - 1] }); }
   draw();
 }
@@ -875,7 +878,7 @@ function onUp(e) {
   if (D.zoomBox) { const z = D.zoomBox, l2 = ts.coordinateToLogical(z.x2); D.zoomBox = null; chart.applyOptions({ handleScroll: true, handleScale: true }); if (Math.abs(z.x2 - z.x1) > 8 && l2 != null) { ts.setVisibleLogicalRange({ from: Math.min(z.l1, l2), to: Math.max(z.l1, l2) }); } setTool(D.cursor); draw(); return; }
   if (D.creating) {
     const c = D.creating;
-    if (c.brush) { D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true }); if (c.d.pts.length > 1) { pushUndo(); D.list.push(c.d); saveDrawings(); select(c.d); } if (!D.stay) setTool(D.cursor); draw(); return; }
+    if (c.brush) { D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true }); if (c.d.pts.length > 1) { pushUndo(); D.list.push(c.d); saveDrawings(); if (!D.penMode) select(c.d); } if (!D.stay && !D.penMode) setTool(D.cursor); draw(); return; }
     const [x, y] = local(e); if (Math.hypot(x - c.x, y - c.y) > 6 && c.stage === 1) advance();
     return;
   }

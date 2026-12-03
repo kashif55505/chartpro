@@ -330,7 +330,7 @@ S.wl = store.get('wl3', WL_DEFAULT);
 const saveWl = () => store.set('wl3', S.wl);
 const wlCol = store.get('wlCol2', {});
 function openPanel(id) {
-  const cur = store.get('panel', 'pWatch'), next = id === undefined ? cur : (cur === id ? '' : id);
+  const cur = store.get('panel', 'pWatch'), next = id === undefined ? (cur || 'pWatch') : (cur === id ? '' : id);
   store.set('panel', next); $('#panel').classList.toggle('hidden', !next);
   $$('.pview').forEach(v => v.classList.toggle('hidden', v.id !== next)); $$('#side [data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === next));
   requestAnimationFrame(() => { draw(); placeLegends(); });

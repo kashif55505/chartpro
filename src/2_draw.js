@@ -125,7 +125,7 @@ function extendSeg(x1, y1, x2, y2, l, r) {
 }
 function inPoly(x, y, pts) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
 function withAlpha(c, a) { if (!c) return c; if (c.startsWith('rgba')) return c.replace(/[\d.]+\)$/, a + ')'); if (c.startsWith('#')) return rgbaA(c, a); return c; }
-function font(sz = 13, bold, italic) { return `${italic ? 'italic ' : ''}${bold ? '600 ' : ''}${sz}px -apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif`; }
+function font(sz = 13, bold, italic) { return `${italic ? 'italic ' : ''}${bold ? '600 ' : ''}${sz}px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,sans-serif`; }
 function box(x, y, text, bg, fg = '#fff', align = 'left', valign = 'middle', pad = 6, sz = 12) {
   ctx.font = font(sz); const lines = String(text).split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + pad * 2, lh = sz + 5, h = lines.length * lh + 4;
   const bx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, by = valign === 'top' ? y : valign === 'bottom' ? y - h : y - h / 2;
@@ -382,7 +382,7 @@ let lastSig = '';
 (function loop() {
   if (main && S.bars.length) {
     const r = ts.getVisibleLogicalRange(); const sig = [r && r.from, r && r.to, p2y(S.bars[S.bars.length - 1].close), p2y(S.bars[0].close), chartEl.clientWidth, chartEl.clientHeight, chart.panes().length, (() => { try { return chart.panes().map((p, i) => chart.paneSize(i).height).join(','); } catch (e) { return 'x'; } })()].join('|');
-    if (sig !== lastSig) { lastSig = sig; draw(); if (typeof renderLegends === 'function') placeLegends(); }
+    if (sig !== lastSig) { lastSig = sig; draw(); if (typeof renderLegends === 'function') placeLegends(); placeFavBar(); }
   }
   requestAnimationFrame(loop);
 })();
@@ -505,19 +505,46 @@ function iconPicker(x, y, tab = store.get('iconTab', 'Emojis')) {
     const t = e.target.closest('[data-tab]'); if (t) { store.set('iconTab', t.dataset.tab); iconPicker(x, y, t.dataset.tab); return; }
     const it = e.target.closest('[data-e]'); if (!it) return; D.emoji = it.dataset.e; D.emojiSize = big ? 48 : 28; setTool('emoji'); closeMenu(); });
 }
-// favorites floating toolbar
+// favorites floating toolbar — same tools TradingView shows by default; star/unstar in any tool menu,
+// drag a button to reorder, right-click a button to remove it, drag the grip to move the bar
+const FAV_DEFAULT = ['trend', 'angle', 'regr', 'forecast', 'rect', 'brush', 'prange', 'barspat', 'text', 'info', 'long', 'short', 'arc', 'curve', 'path', 'ellipse'];
+if (!store.get('favs150', false)) { const old = store.get('favs', null); if (!old || old.join() === 'trend,hline,fib,rect,long,text') { D.favs = FAV_DEFAULT.slice(); store.set('favs', D.favs); } store.set('favs150', true); }
+let favDragId = null;
 function renderFavBar() {
   const fb = $('#favBar'); const show = store.get('favBar', true) && D.favs.length;
   fb.classList.toggle('hidden', !show); if (!show) return;
-  fb.innerHTML = `<span class="grip">${ICON.grip}</span>` + D.favs.filter(id => TOOL[id]).map(id => `<button data-t="${id}" class="${D.tool === id ? 'on' : ''}" title="${esc(TOOL[id].name)}">${ICON[id]}</button>`).join('');
-  const pos = store.get('favPos', null); if (pos) { fb.style.left = pos[0] + 'px'; fb.style.top = pos[1] + 'px'; fb.style.bottom = 'auto'; fb.style.transform = 'none'; }
+  fb.innerHTML = `<span class="grip" title="Move">${ICON.grip}</span>` + D.favs.filter(id => TOOL[id]).map(id => `<button data-t="${id}" draggable="true" class="${D.tool === id ? 'on' : ''}" title="${esc(TOOL[id].name)}">${ICON[id]}</button>`).join('');
+  placeFavBar();
 }
+function placeFavBar() {
+  const fb = $('#favBar'); if (fb.classList.contains('hidden')) return;
+  const W = area.clientWidth, H = area.clientHeight, w = fb.offsetWidth, h = fb.offsetHeight, pos = store.get('favPos', null);
+  let x = pos ? pos[0] : (G.PW || W) / 2 - w / 2, y = pos ? pos[1] : (G.PH || H) - h - 12;
+  x = Math.max(0, Math.min(x, W - w)); y = Math.max(0, Math.min(y, H - h));
+  fb.style.left = Math.round(x) + 'px'; fb.style.top = Math.round(y) + 'px'; fb.style.bottom = 'auto'; fb.style.transform = 'none';
+}
+window.addEventListener('resize', () => placeFavBar());
 $('#favBar').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) setTool(D.tool === b.dataset.t ? D.cursor : b.dataset.t); });
+$('#favBar').addEventListener('contextmenu', e => {
+  const b = e.target.closest('[data-t]'); e.preventDefault(); e.stopPropagation(); const id = b && b.dataset.t;
+  openMenu((id ? `<div class="mi" data-v="rm">${ICON.trash}<span>Remove ${esc(TOOL[id].name)} from favorites</span></div><div class="msep"></div>` : '') + `<div class="mi" data-v="reset">${ICON.favtb}<span>Reset favorite tools</span></div><div class="mi" data-v="pos">${ICON.grip}<span>Reset toolbar position</span></div><div class="mi" data-v="hide">${ICON.eyeoff}<span>Hide favorites toolbar</span></div>`, e.clientX, e.clientY, ev => {
+    const it = ev.target.closest('[data-v]'); if (!it) return; const v = it.dataset.v;
+    if (v === 'rm') D.favs = D.favs.filter(x => x !== id); if (v === 'reset') D.favs = FAV_DEFAULT.slice(); if (v === 'pos') store.set('favPos', null); if (v === 'hide') store.set('favBar', false);
+    store.set('favs', D.favs); renderFavBar(); renderTools(); closeMenu(); });
+});
+$('#favBar').addEventListener('dragstart', e => { const b = e.target.closest('[data-t]'); if (!b) return; favDragId = b.dataset.t; e.dataTransfer.effectAllowed = 'move'; b.classList.add('drag'); });
+$('#favBar').addEventListener('dragover', e => { if (!favDragId) return; e.preventDefault(); const b = e.target.closest('[data-t]'); $$('#favBar button').forEach(x => x.classList.toggle('dropl', x === b && b.dataset.t !== favDragId)); });
+$('#favBar').addEventListener('drop', e => {
+  e.preventDefault(); const b = e.target.closest('[data-t]'); if (!favDragId || !b || b.dataset.t === favDragId) return;
+  const r = b.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2, list = D.favs.filter(x => x !== favDragId);
+  list.splice(list.indexOf(b.dataset.t) + (after ? 1 : 0), 0, favDragId); D.favs = list; store.set('favs', D.favs);
+});
+$('#favBar').addEventListener('dragend', () => { favDragId = null; renderFavBar(); });
 function dragEl(el, gripSel, key) {
   el.addEventListener('mousedown', e => {
     if (!e.target.closest(gripSel)) return; e.preventDefault(); e.stopPropagation();
     const r = el.getBoundingClientRect(), pr = area.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-    const mv = ev => { const x = Math.max(0, Math.min(ev.clientX - pr.left - dx, pr.width - r.width)), y = Math.max(0, Math.min(ev.clientY - pr.top - dy, pr.height - r.height)); el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.bottom = 'auto'; el.style.transform = 'none'; store.set(key, [x, y]); };
+    const mv = ev => { const x = Math.round(Math.max(0, Math.min(ev.clientX - pr.left - dx, pr.width - r.width))), y = Math.round(Math.max(0, Math.min(ev.clientY - pr.top - dy, pr.height - r.height))); el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.bottom = 'auto'; el.style.transform = 'none'; store.set(key, [x, y]); };
     const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
     addEventListener('mousemove', mv); addEventListener('mouseup', up);
   });
@@ -556,8 +583,8 @@ function showDtb() {
 function positionDtb(force) {
   const t = $('#dtb'); if (t.classList.contains('hidden')) return;
   const pos = store.get('dtbPos', null), W = area.clientWidth;
-  if (pos) { t.style.left = Math.min(pos[0], W - t.offsetWidth - 4) + 'px'; t.style.top = pos[1] + 'px'; }
-  else if (force) { const lg = $('#legends .leg'); const top = lg ? Math.min(lg.offsetTop + lg.offsetHeight + 8, G.PH - 60) : 10; t.style.left = Math.max(10, (G.PW - t.offsetWidth) / 2) + 'px'; t.style.top = Math.max(10, top) + 'px'; }
+  if (pos) { t.style.left = Math.round(Math.min(pos[0], W - t.offsetWidth - 4)) + 'px'; t.style.top = pos[1] + 'px'; }
+  else if (force) { const lg = $('#legends .leg'); const top = lg ? Math.min(lg.offsetTop + lg.offsetHeight + 8, G.PH - 60) : 10; t.style.left = Math.round(Math.max(10, (G.PW - t.offsetWidth) / 2)) + 'px'; t.style.top = Math.round(Math.max(10, top)) + 'px'; }
 }
 dragEl($('#dtb'), '.grip', 'dtbPos');
 $('#dtb').addEventListener('click', e => {

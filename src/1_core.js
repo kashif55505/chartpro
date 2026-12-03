@@ -110,7 +110,7 @@ const feedOf = s => FEEDS[src(s)] || Binance;
 // ------------------------------------------------------------------ chart
 const chart = LC.createChart($('#chart'), {
   autoSize: true,
-  layout: { background: { type: 'solid', color: S.cfg.bg }, textColor: '#d1d4dc', fontSize: 12, fontFamily: '-apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif',
+  layout: { background: { type: 'solid', color: S.cfg.bg }, textColor: '#d1d4dc', fontSize: 12, fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,sans-serif',
     panes: { separatorColor: '#2a2e39', separatorHoverColor: 'rgba(41,98,255,.4)', enableResize: true }, attributionLogo: false },
   grid: { vertLines: { color: S.cfg.gridColor, visible: S.cfg.grid }, horzLines: { color: S.cfg.gridColor, visible: S.cfg.grid } },
   crosshair: { mode: LC.CrosshairMode.Normal, vertLine: { color: '#9598a1', width: 1, style: 3, labelBackgroundColor: '#363a45' }, horzLine: { color: '#9598a1', width: 1, style: 3, labelBackgroundColor: '#363a45' } },

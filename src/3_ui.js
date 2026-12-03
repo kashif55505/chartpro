@@ -430,8 +430,8 @@ function scrollBars(n) { const r = ts.getVisibleLogicalRange(); if (r) ts.setVis
 function zoomBars(f) { const r = ts.getVisibleLogicalRange(); if (!r) return; const w = r.to - r.from, nw = Math.max(10, Math.min(5000, w * f)); ts.setVisibleLogicalRange({ from: r.to - nw, to: r.to }); }
 function nudgeSelected(dx, dy) {
   const sel = selected().filter(d => !d.locked && !(EXT[d.type] && EXT[d.type].screen)); if (!sel.length || D.lockAll) return false;
-  pushUndo(); const step = dy ? (y2p(0) - y2p(1)) * dy * -1 : 0;
-  sel.forEach(d => d.pts = d.pts.map(p => ({ t: dx ? l2t(Math.round(t2l(p.t)) + dx) : p.t, p: p.p + step }))); saveDrawings(); draw(); return true;
+  pushUndo();
+  sel.forEach(d => withPane(dPane(d), () => { const step = dy ? (y2p(0) - y2p(1)) * dy * -1 : 0; d.pts = d.pts.map(p => ({ t: dx ? l2t(Math.round(t2l(p.t)) + dx) : p.t, p: p.p + step })); })); saveDrawings(); draw(); return true;
 }
 document.addEventListener('keydown', e => {
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable, modalOpen = !$('#modal').classList.contains('hidden');

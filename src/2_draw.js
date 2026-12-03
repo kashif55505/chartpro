@@ -101,9 +101,24 @@ function l2t(l) {
   return b[i].time;
 }
 const t2x = t => ts.logicalToCoordinate(t2l(t));
-const p2y = p => main ? main.priceToCoordinate(p) : null;
+// price <-> y for the pane being worked on (main chart, or an indicator pane such as RSI / MACD)
+let PS = null;
+const p2y = p => { const s = PS || main; return s ? s.priceToCoordinate(p) : null; };
 const x2t = x => { const l = ts.coordinateToLogical(x); return l == null ? null : l2t(l); };
-const y2p = y => main ? main.coordinateToPrice(y) : null;
+const y2p = y => { const s = PS || main; return s ? s.coordinateToPrice(y) : null; };
+function paneSeries(k) { if (!k) return main; if (typeof indSeries === 'undefined') return null; for (const id in indSeries) { const o = indSeries[id]; if (o.pane === k && o.list && o.list.length) return o.list.find(x => { try { return x.seriesType() === 'Line'; } catch (e) { return false; } }) || o.list[0]; } return null; }
+function paneKey(k) { if (!k || typeof indSeries === 'undefined') return undefined; for (const id in indSeries) if (indSeries[id].pane === k && indSeries[id].list) return id; return undefined; }
+const dPane = d => !d || !d.pane ? 0 : (typeof indSeries !== 'undefined' && indSeries[d.pane] && indSeries[d.pane].list ? indSeries[d.pane].pane : -1);
+const topOf = d => { const k = dPane(d); return k > 0 && G.P[k] ? G.P[k].top : 0; };
+// run fn with p2y/y2p/G.PH set up for pane k; paint=true also moves the canvas origin to that pane's top and clips to it
+function withPane(k, fn, paint) {
+  if (!k) return fn();
+  const P = G.P[k], s = paneSeries(k); if (!P || !s) return null;
+  const oPH = G.PH, oPS = PS; G.PH = P.h; PS = s; G.ptop = P.top;
+  if (paint) { ctx.save(); ctx.beginPath(); ctx.rect(0, P.top, G.W, P.h); ctx.clip(); ctx.translate(0, P.top); }
+  try { return fn(); } finally { if (paint) ctx.restore(); G.PH = oPH; PS = oPS; G.ptop = 0; }
+}
+function paneAt(x, y) { if (x < 0 || x > G.PW) return -1; for (let k = 0; k < G.P.length; k++) { const P = G.P[k]; if (y >= P.top && y <= P.top + P.h) return k === 0 || paneSeries(k) ? k : -1; } return -1; }
 function ptAt(x, y, snap = D.magnet) {
   let t = x2t(x), p = y2p(y);
   if (snap && t != null && p != null) {
@@ -244,9 +259,10 @@ function hitDrawing(d, x, y) {
 }
 function hitAny(x, y) {
   if (D.hide) return null;
-  if (D.sel) { const r = hitDrawing(D.sel, x, y); if (r) return { d: D.sel, ...r }; }
+  const hit = d => { const k = dPane(d); if (k < 0) return null; if (!k) return y <= G.PH ? hitDrawing(d, x, y) : null; const P = G.P[k]; if (!P || y < P.top || y > P.top + P.h) return null; return withPane(k, () => hitDrawing(d, x, y - P.top)); };
+  if (D.sel) { const r = hit(D.sel); if (r) return { d: D.sel, ...r }; }
   const L = [...D.list].sort((a, b) => (b.z || 0) - (a.z || 0));
-  for (const d of L) { const r = hitDrawing(d, x, y); if (r) return { d, ...r }; }
+  for (const d of L) { const r = hit(d); if (r) return { d, ...r }; }
   return null;
 }
 
@@ -338,8 +354,9 @@ function axisMarks(d) {
   const taH = G.H - G.taTop;
   if (ys.length) {
     const y1 = Math.min(...ys.map(v => v[0])), y2 = Math.max(...ys.map(v => v[0]));
-    ctx.fillStyle = 'rgba(41,98,255,.25)'; ctx.fillRect(G.PW, Math.max(0, y1), G.W - G.PW, Math.min(G.PH, y2) - Math.max(0, y1));
-    for (const [y, p] of ys) if (y >= 0 && y <= G.PH) { ctx.fillStyle = '#2962ff'; ctx.fillRect(G.PW, y - 10, G.W - G.PW, 20); ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textBaseline = 'middle'; ctx.fillText(fmt(p), G.PW + 6, y + .5); }
+    const o = G.ptop || 0;
+    ctx.fillStyle = 'rgba(41,98,255,.25)'; ctx.fillRect(G.PW, o + Math.max(0, y1), G.W - G.PW, Math.min(G.PH, y2) - Math.max(0, y1));
+    for (const [y, p] of ys) if (y >= 0 && y <= G.PH) { ctx.fillStyle = '#2962ff'; ctx.fillRect(G.PW, o + y - 10, G.W - G.PW, 20); ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textBaseline = 'middle'; ctx.fillText(PS && PS !== main ? (+p).toFixed(2) : fmt(p), G.PW + 6, o + y + .5); }
   }
   if (xs.length) {
     const x1 = Math.min(...xs.map(v => v[0])), x2 = Math.max(...xs.map(v => v[0]));
@@ -351,7 +368,7 @@ function axisMarks(d) {
 function axisLabels() {
   if (D.hide) return;
   for (const d of D.list) {
-    if (d.hidden || D.sel === d) continue;
+    if (d.hidden || D.sel === d || dPane(d) !== 0) continue;
     if (['hline', 'hray', 'crossl'].includes(d.type)) { const y = p2y(d.pts[0].p); if (y == null || y < 0 || y > G.PH) continue; ctx.fillStyle = d.color; ctx.fillRect(G.PW, y - 10, G.W - G.PW, 20); ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textBaseline = 'middle'; ctx.fillText(fmt(d.pts[0].p), G.PW + 6, y + .5); }
   }
 }
@@ -368,7 +385,7 @@ let drawExtra = () => {};
 // Demonstration / Magic cursors
 function drawPointer() {
   if (D.lt) valuesTip(...D.lt);
-  if (!D.mouse || !inPane0(...D.mouse)) return;
+  if (!D.mouse || paneAt(...D.mouse) < 0) return;
   const [x, y] = D.mouse;
   if (D.tool === 'demo') { ctx.setLineDash([]); ctx.fillStyle = D.mdown ? 'rgba(242,54,69,.35)' : 'rgba(242,54,69,.22)'; ctx.beginPath(); ctx.arc(x, y, D.mdown ? 22 : 18, 0, 7); ctx.fill(); ctx.fillStyle = '#f23645'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
   if (D.tool === 'magic' && D.trail.length > 1) {
@@ -394,12 +411,15 @@ const isSel = d => d === D.sel || (!!D.sel && D.multi.includes(d));
 function draw() {
   sizeOverlay(); ctx.clearRect(0, 0, G.W, G.H);
   if (!main || !S.bars.length) return;
-  if (!D.hide) { const L = [...D.list].sort((a, b) => (a.z || 0) - (b.z || 0)); for (const d of L) if (!d.hidden) drawOne(d); }
-  if (D.measure) drawOne(D.measure, true);
-  if (D.creating) drawOne(D.creating.d, true);
+  const keepPS = PS; PS = null;
+  const paint = (d, ghost) => { const k = dPane(d); if (k >= 0) withPane(k, () => drawOne(d, ghost), true); };
+  if (!D.hide) { const L = [...D.list].sort((a, b) => (a.z || 0) - (b.z || 0)); for (const d of L) if (!d.hidden) paint(d); }
+  if (D.measure) paint(D.measure, true);
+  if (D.creating) paint(D.creating.d, true);
   if (D.zoomBox) { const z = D.zoomBox; ctx.fillStyle = 'rgba(41,98,255,.15)'; ctx.fillRect(Math.min(z.x1, z.x2), 0, Math.abs(z.x2 - z.x1), G.PH); }
   drawExtra(); axisLabels(); countdown(); drawPointer();
-  axisMarks(D.creating ? D.creating.d : D.measure || (D.sel && !D.hide ? D.sel : null));
+  { const am = D.creating ? D.creating.d : D.measure || (D.sel && !D.hide ? D.sel : null); if (am && dPane(am) >= 0) withPane(dPane(am), () => axisMarks(am)); }
+  PS = keepPS;
   positionDtb();
 }
 let lastSig = '';
@@ -448,7 +468,7 @@ function renderTools() {
   let h = '';
   TOOL_GROUPS.forEach(g => {
     if (g.hidden) return;
-    const cur = g.id === 'g_cursor' ? D.cursor : (D.last[g.id] && TOOL[D.last[g.id]] && TOOL[D.last[g.id]].g === g.id ? D.last[g.id] : g.tools[0][0]);
+    const cur = g.id === 'g_cursor' ? D.cursor : g.id === 'g_shape' ? 'brush' : (D.last[g.id] && TOOL[D.last[g.id]] && TOOL[D.last[g.id]].g === g.id ? D.last[g.id] : g.tools[0][0]);
     const active = g.tools.some(t => t[0] === D.tool) ? D.tool : cur;
     h += btn(active, ICON[active], TOOL[active].name + (TOOL[active].key ? ` (${TOOL[active].key.replace(/ /g, '')})` : ''), g.tools.some(t => t[0] === D.tool), g.id, g.tip || (g.id === 'g_cursor' ? 'Cursors' : ''));
     if (g.id === 'g_emoji') h += '<hr>';
@@ -714,8 +734,8 @@ function drawingSettings(d) {
 
 // ---------------------------------------------------------------- text editing in place
 function editText(d) {
-  const inp = $('#textEdit'); const g = geo(d); if (!g) return;
-  const [x, y] = g.cb ? [g.cb[0], g.cb[1]] : g.handles[0] || [t2x(d.pts[0].t), p2y(d.pts[0].p)];
+  const inp = $('#textEdit'); const g = withPane(dPane(d), () => geo(d)); if (!g) return;
+  const [x, y0] = g.cb ? [g.cb[0], g.cb[1]] : g.handles[0] || withPane(dPane(d), () => [t2x(d.pts[0].t), p2y(d.pts[0].p)]), y = y0 + topOf(d);
   inp.classList.remove('hidden'); inp.value = d.text || ''; inp.style.left = Math.min(x, G.PW - 250) + 'px'; inp.style.top = Math.max(4, y - 44) + 'px'; setTimeout(() => inp.focus(), 0);
   const done = ok => { inp.onkeydown = inp.onblur = null; inp.blur(); inp.classList.add('hidden'); const v = inp.value.trim();
     if (ok && (v || !['text', 'atext'].includes(d.type))) { pushUndo(); d.text = v || (['callout', 'comment', 'signpost'].includes(d.type) ? 'Text' : ''); if (!D.list.includes(d)) D.list.push(d); saveDrawings(); select(d); }
@@ -734,16 +754,17 @@ function onDown(e) {
   if (e.button === 2) return;
   geom(); const [x, y] = local(e);
   if (D.measure && !D.creating) { D.measure = null; draw(); if (D.tool !== 'measure' && !e.shiftKey) return; }
-  if (!inPane0(x, y)) return;                                     // axes keep their normal behaviour (drag to scale)
+  const pk = paneAt(x, y); if (pk < 0) return;                    // axes keep their normal behaviour (drag to scale)
+  const ptop = G.P[pk].top;
   if (D.longTip && isCursorTool() && e.button === 0 && !e.shiftKey) { clearTimeout(D.ltTimer); D.ltStart = [x, y]; D.ltTimer = setTimeout(() => { D.ltTimer = 0; if (D.drag || D.creating) return; D.lt = D.mouse || [x, y]; chart.applyOptions({ handleScroll: false, handleScale: false }); draw(); }, 450); }
-  const pt = ptAt(x, y);
+  const pt = withPane(pk, () => ptAt(x, y - ptop, pk ? 0 : D.magnet)) || { t: null, p: null };
   const startMeasure = D.tool === 'measure' || (e.shiftKey && !isDrawTool(D.tool));
   if ((isDrawTool(D.tool) || startMeasure || D.tool === 'zoom') && pt.t != null) {
     e.stopPropagation(); e.preventDefault();
     if (D.tool === 'zoom') { D.zoomBox = { x1: x, x2: x, l1: ts.coordinateToLogical(x) }; chart.applyOptions({ handleScroll: false, handleScale: false }); return; }
     if (D.creating) { advance(); return; }
     const type = startMeasure ? 'dprange' : D.tool, n = startMeasure ? 2 : nPts(type);
-    const d = newDrawing(type, pt);
+    const d = withPane(pk, () => newDrawing(type, pt)); if (pk) d.pane = paneKey(pk);   // drawings can live on indicator panes too
     if (n === 0) { D.creating = { d, stage: 1, x, y, brush: true }; chart.applyOptions({ handleScroll: false, handleScale: false }); return; }
     if (n <= 1 && n !== -1) {
       if (TEXT_EDIT.has(type)) { D.sel = d; editText(d); }
@@ -765,7 +786,7 @@ function onDown(e) {
     else if (!isSel(d)) select(d);
     if (d.locked || D.lockAll) return;
     const group = h.h < 0 ? selected().filter(x => x !== d && !x.locked && !(EXT[x.type] && EXT[x.type].screen)) : [];
-    D.drag = { d, h: h.h, start: ptAt(x, y, false), sx: x, sy: y, orig: JSON.parse(JSON.stringify(d)), moved: false, snap: JSON.stringify(D.list), ctrl, wasSel: D.sel, group: group.map(g => [g, JSON.parse(JSON.stringify(g))]) };
+    D.drag = { d, h: h.h, start: withPane(dPane(d), () => ptAt(x, y - topOf(d), false)), sx: x, sy: y, orig: JSON.parse(JSON.stringify(d)), moved: false, snap: JSON.stringify(D.list), ctrl, wasSel: D.sel, group: group.map(g => [g, JSON.parse(JSON.stringify(g))]) };
     chart.applyOptions({ handleScroll: false, handleScale: false });
   } else if (D.sel) { D.sel = null; D.multi = []; showDtb(); draw(); renderTree && renderTree(); }
 }
@@ -801,9 +822,14 @@ function onMove(e) {
   if (D.lt) { D.lt = [x, y]; draw(); return; }
   if (D.tool === 'magic' && !D.drag) { D.trail.push([x, y, performance.now()]); if (D.trail.length > 80) D.trail.shift(); kickTrail(); }
   else if (D.tool === 'demo') draw();
+  const obj = D.creating ? D.creating.d : D.drag && !D.drag.extra ? D.drag.d : null, ok = obj ? dPane(obj) : 0;
+  if (ok > 0) return withPane(ok, () => onMoveIn(e, x, y - G.P[ok].top));
+  return onMoveIn(e, x, y);
+}
+function onMoveIn(e, x, y) {
   if (D.zoomBox) { D.zoomBox.x2 = x; draw(); return; }
   if (D.creating) {
-    const c = D.creating; const pt = ptAt(x, y); if (pt.t == null) return;
+    const c = D.creating; const pt = ptAt(x, y, PS ? 0 : D.magnet); if (pt.t == null) return;
     if (c.brush) { const last = c.d.pts[c.d.pts.length - 1]; const lx = t2x(last.t), ly = p2y(last.p); if (Math.hypot(lx - x, ly - y) > 2) c.d.pts.push(ptAt(x, y, false)); draw(); return; }
     if (c.d.type === 'channel' && c.stage === 2) { const a = c.d.pts[0], b = c.d.pts[1]; const la = t2l(a.t), lb = t2l(b.t), lp = t2l(pt.t); const pl = lb === la ? a.p : a.p + (b.p - a.p) * (lp - la) / (lb - la); c.d.off = pt.p - pl; c.d.pts.length = 2; }
     else c.d.pts[c.stage] = pt;
@@ -813,7 +839,7 @@ function onMove(e) {
     e.preventDefault();
     if (D.drag.extra) { const p = y2p(y); if (p != null) D.drag.extra.move(p); draw(); return; }
     const { d, h, start, orig } = D.drag;
-    const pt = ptAt(x, y, h >= 0 ? D.magnet : 0); if (pt.t == null) return;
+    const pt = ptAt(x, y, h >= 0 && !PS ? D.magnet : 0); if (pt.t == null) return;
     if (!D.drag.moved) {
       if (Math.hypot(x - D.drag.sx, y - D.drag.sy) < 3) return;
       D.drag.moved = true;
@@ -841,7 +867,7 @@ function onMove(e) {
     draw(); return;
   }
   if (hoverRAF) return; hoverRAF = requestAnimationFrame(() => {
-    hoverRAF = 0; geom(); if (!inPane0(x, y)) { area.style.cursor = ''; return; }
+    hoverRAF = 0; geom(); if (paneAt(x, y) < 0) { area.style.cursor = ''; return; }
     if (isCursorTool() || D.tool === 'eraser') { const h = extraHit(x, y) ? { h: -2 } : hitAny(x, y); const nh = h && h.d ? h.d : null; if (nh !== D.hover) { D.hover = nh; draw(); } area.style.cursor = h ? (D.tool === 'eraser' ? 'cell' : h.h >= 0 ? (h.d && (h.d.type === 'long' || h.d.type === 'short') ? ['move', 'ns-resize', 'ns-resize', 'ew-resize', 'ew-resize'][h.h] : 'move') : h.h === -2 ? 'ns-resize' : 'pointer') : cursorCss(D.tool); }
   });
 }
@@ -877,6 +903,6 @@ area.addEventListener('dblclick', e => {
 area.addEventListener('contextmenu', e => {
   if (e.target.closest(UI_SEL)) return; e.preventDefault();
   if (D.creating) { if (D.creating.n === -1) { finishVarTool(); return; } D.creating = null; chart.applyOptions({ handleScroll: true, handleScale: true }); draw(); return; }
-  geom(); const [x, y] = local(e); const h = inPane0(x, y) ? hitAny(x, y) : null;
+  geom(); const [x, y] = local(e); const h = paneAt(x, y) >= 0 ? hitAny(x, y) : null;
   if (h) { select(h.d); drawingMenu(h.d, e.clientX, e.clientY); } else chartMenu(e.clientX, e.clientY);
 });

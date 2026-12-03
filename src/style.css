@@ -236,24 +236,33 @@ svg.ti{stroke-width:1;overflow:visible}
 
 [data-theme=dark]{--lhov:rgba(255,255,255,.06);--lhov2:rgba(255,255,255,.12);--lbd:rgba(255,255,255,.15)}
 [data-theme=light] #favBar,[data-theme=light] #dtb{box-shadow:0 0 0 1px rgba(19,23,34,.06),0 2px 8px rgba(19,23,34,.15),0 0 14px 2px rgba(255,255,255,.9)}
-#penBar{position:absolute;z-index:9;max-height:calc(100% - 8px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:1px;width:46px;padding:0 0 6px;background:#fff;border-radius:10px;color:var(--tx);box-shadow:0 0 0 1px rgba(19,23,34,.08),0 6px 20px rgba(0,0,0,.25),0 0 16px 2px rgba(255,255,255,.35)}
-#penBar button{position:relative;width:40px;height:36px;border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;color:var(--tx);padding:0}
-#penBar button:hover{background:var(--hov)}#penBar button.on{background:var(--acbg);color:var(--ac)}
-#penBar svg{width:26px;height:26px;stroke-width:1.3}
-#penBar .pgrip{width:46px;height:42px;border-radius:10px 10px 0 0;background:#131722;color:#fff;cursor:grab;margin-bottom:4px}
-#penBar .pgrip:hover{background:#2a2e39}
-#penBar .psep{width:28px;height:1px;background:var(--bd);margin:3px 0}
-#penBar .pdot{position:absolute;right:6px;bottom:6px;width:7px;height:7px;border-radius:50%;border:1px solid #fff}
-#penBar .psize{width:26px;height:26px;display:grid;place-items:center}#penBar .psize i{border-radius:50%;display:block}
-#penBar .pcol{width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #b2b5be}
-#penBar .pswatch{display:grid;grid-template-columns:repeat(2,16px);gap:4px;margin-top:4px}
-#penBar .pswatch span{width:16px;height:16px;border-radius:3px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
-#penBar .pswatch span.on{outline:2px solid var(--ac);outline-offset:1px}
 #penBtn.on{background:var(--acbg);color:var(--ac)}
 
 .otag{font-style:normal;font-size:9px;font-weight:600;letter-spacing:.3px;color:#2962ff;background:#e3effd;border-radius:3px;padding:1px 4px;flex:none}
 #inkLayer{position:fixed;inset:0;width:100vw;height:100vh;z-index:60;display:none;touch-action:none}
 #inkLayer.on{display:block}#inkLayer{pointer-events:none}
 body[data-ink] #chartArea,body[data-ink] #chartArea canvas{cursor:crosshair!important}body[data-ink=eraser] #chartArea,body[data-ink=eraser] #chartArea canvas{cursor:cell!important}body[data-ink=text] #chartArea,body[data-ink=text] #chartArea canvas{cursor:text!important}
-#penBar{position:fixed;z-index:61;max-height:calc(100vh - 58px)}
+#penBar{position:fixed;z-index:61;max-height:calc(100vh - 58px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:1px;width:38px;padding:0 0 4px;background:#fff;border-radius:8px;color:var(--tx);box-shadow:0 0 0 1px rgba(19,23,34,.1),0 4px 16px rgba(0,0,0,.22),0 0 12px 1px rgba(255,255,255,.3)}
+#penBar.hidden{display:none}
+#penBar button{position:relative;width:32px;height:30px;border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;color:var(--tx);padding:0;flex:none}
+#penBar button:hover{background:var(--hov)}#penBar button.on{background:var(--acbg);color:var(--ac)}
+#penBar svg{width:20px;height:20px;stroke-width:1.4}
+#penBar .pgrip{width:38px;height:26px;border-radius:8px 8px 0 0;background:#131722;color:#fff;cursor:grab;margin-bottom:3px}
+#penBar .pgrip svg{width:16px;height:16px}#penBar .pgrip:hover{background:#2a2e39}
+#penBar .psep{width:22px;height:1px;background:var(--bd);margin:2px 0;flex:none}
+#penBar .pdot{position:absolute;left:4px;bottom:4px;width:5px;height:5px;border-radius:50%;box-shadow:0 0 0 1px #fff}
+#penBar .parr{position:absolute;right:1px;bottom:1px;width:9px;height:9px;cursor:pointer;background:linear-gradient(135deg,transparent 55%,currentColor 56%);opacity:.55;border-radius:0 0 3px 0}
+#penBar .parr:hover{opacity:1}
+#penBar .pcol,.pfly .pcol{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #b2b5be}
+.pfly{position:fixed;z-index:62;min-width:170px;padding:6px 0;background:#fff;color:var(--tx);border-radius:8px;box-shadow:0 0 0 1px rgba(19,23,34,.1),0 6px 20px rgba(0,0,0,.25);font-size:13px}
+.pfly .pfi{display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;cursor:pointer;white-space:nowrap}
+.pfly .pfi:hover{background:var(--hov)}.pfly .pfi.on{color:var(--ac);background:var(--acbg)}
+.pfly .pfi svg{width:20px;height:20px;stroke-width:1.4;flex:none}.pfly .pfi kbd{margin-left:auto;padding-left:14px;font:inherit;font-size:11px;color:var(--mut)}
+.pfly .pfs{height:1px;background:var(--bd);margin:5px 0}
+.pfly .pfh{padding:4px 12px 4px;font-size:11px;color:var(--mut);letter-spacing:.3px}
+.pfly .pfsz{display:grid;grid-template-columns:repeat(5,30px);gap:2px;padding:2px 10px 4px}
+.pfly .pfsz span{height:30px;border-radius:5px;display:grid;place-items:center;cursor:pointer}.pfly .pfsz span:hover{background:var(--hov)}
+.pfly .pfsz span.on{background:var(--acbg);box-shadow:inset 0 0 0 1px var(--ac)}.pfly .pfsz i{display:block;border-radius:50%}
+.pfly .pfc{display:grid;grid-template-columns:repeat(5,22px);gap:6px;padding:4px 12px 6px}
+.pfly .pfc span{width:22px;height:22px;border-radius:4px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}.pfly .pfc span.on{outline:2px solid var(--ac);outline-offset:1px}
 .inkText{position:fixed;z-index:62;min-width:160px;background:rgba(255,255,255,.9);border:1px dashed #2962ff;border-radius:4px;padding:2px 4px;font-weight:600;font-family:inherit;resize:none;outline:none;line-height:1.3}

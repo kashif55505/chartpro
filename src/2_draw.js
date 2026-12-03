@@ -61,14 +61,14 @@ const calloutLines = d => [...(d.showPrice === false ? [] : [fmt(d.pts[0].p)]), 
 const TEXT_EDIT = new Set(['text', 'callout', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'table', 'post', 'idea']);
 const TOOL = {}; TOOL_GROUPS.forEach(g => g.tools.forEach(([id, name, n, key]) => TOOL[id] = { id, name, n, key, g: g.id }));
 const EMOJIS = ['🚀', '📈', '📉', '🔥', '⭐', '✅', '❌', '⚠️', '💰', '🎯', '👀', '🐂', '🐻', '💎', '⏰', '📌', '🙂', '😎', '😱', '🤔', '👍', '👎', '❤️', '⚡'];
-const FIB_LEVELS = () => [[0, '#787b86'], [0.236, '#f23645'], [0.382, '#81c784'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#64b5f6'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#9c27b0'], [4.236, '#e91e63'],
-  [1.272, '#81c784', 0], [1.414, '#f23645', 0], [2, '#089981', 0], [2.272, '#ff9800', 0], [2.414, '#4caf50', 0], [3, '#00bcd4', 0], [3.272, '#787b86', 0], [3.414, '#2962ff', 0], [4, '#f23645', 0], [4.272, '#9c27b0', 0], [4.414, '#e91e63', 0], [4.618, '#81c784', 0], [4.764, '#089981', 0]].map(([v, c, on]) => ({ v, c, on: on !== 0 }));
+const FIB_LEVELS = () => [[0, '#787b86'], [0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#9c27b0'], [4.236, '#e91e63'],
+  [1.272, '#ff9800', 0], [1.414, '#f23645', 0], [2.272, '#ff9800', 0], [2.414, '#4caf50', 0], [2, '#089981', 0], [3, '#00bcd4', 0], [3.272, '#787b86', 0], [3.414, '#2962ff', 0], [4, '#f23645', 0], [4.272, '#9c27b0', 0], [4.414, '#e91e63', 0], [4.618, '#ff9800', 0], [4.764, '#089981', 0]].map(([v, c, on]) => ({ v, c, on: on !== 0 }));
 const FIBEXT_LEVELS = () => [[0, '#787b86'], [0.382, '#ff9800'], [0.618, '#089981'], [1, '#787b86'], [1.272, '#00bcd4'], [1.618, '#2962ff'], [2, '#f23645'], [2.618, '#9c27b0']].map(([v, c]) => ({ v, c, on: true }));
 const LINE_TYPES = ['trend', 'ray', 'info', 'ext', 'angle', 'hline', 'hray', 'vline', 'crossl', 'arrow'];
 const FILL_TYPES = ['rect', 'circle', 'tri3', 'channel', 'xabcd', 'callout', 'drange', 'prange', 'dprange'];
 const TEXT_TYPES = ['text', 'callout', 'plabel', 'arrowup', 'arrowdn', 'flag', 'emoji', 'atext', 'note', 'anote', 'comment', 'signpost', 'pin', 'pnote'];
 
-const STYLE_KEYS = ['color', 'width', 'dash', 'fill', 'tcolor', 'size', 'bold', 'italic', 'extL', 'extR'];
+const STYLE_KEYS = ['color', 'width', 'dash', 'fill', 'tcolor', 'size', 'bold', 'italic', 'extL', 'extR', 'levels', 'trendOn', 'trendColor', 'trendW', 'trendDash', 'reverse', 'showPrices', 'showLevels', 'pct', 'lblH', 'lblV', 'fsize', 'bgOn', 'bgAlpha', 'oneColor', 'labels'];
 const D = {
   tool: 'cross', cursor: store.get('cursor', 'cross'), list: [], sel: null, multi: [], trail: [], mouse: null, snapInd: store.get('snapInd', false), longTip: store.get('longTip', true), lockInd: false, rmLocked: store.get('rmLocked', true), creating: null, drag: null, measure: null, zoomBox: null,
   magnet: store.get('magnet', 0), stay: false, lockAll: false, hide: false, hideInd: false, undo: [], redo: [],
@@ -784,9 +784,9 @@ function resetView() { const n = S.bars.length; chart.priceScale('right').applyO
 // ---------------------------------------------------------------- settings dialog for one drawing (Style / Text / Coordinates)
 function swatch(id, col) { return `<button class="swb" data-sw="${id}" type="button"><i style="background:${col}"></i></button>`; }
 function drawingSettings(d) {
-  const tabs = ['Style']; if (TEXT_EDIT.has(d.type) || ['arrowup', 'arrowdn', 'flag', 'emoji'].includes(d.type)) tabs.push('Text'); tabs.push('Coordinates');
+  const tabs = ['Style']; if (TEXT_EDIT.has(d.type) || ['arrowup', 'arrowdn', 'flag', 'emoji'].includes(d.type)) tabs.push('Text'); tabs.push('Coordinates', 'Visibility');
   const orig = JSON.stringify(d);
-  const root = openModal(TOOL[d.type] ? TOOL[d.type].name : 'Drawing', `<div class="tabs">${tabs.map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div><div id="dsBody"></div>`, 'wide', `<button class="btn g" id="dsCancel">Cancel</button><button class="btn" id="dsOk">Ok</button>`);
+  const root = openModal(TOOL[d.type] ? TOOL[d.type].name : 'Drawing', `<div class="tabs">${tabs.map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div><div id="dsBody"></div>`, 'wide', `<button class="btn g" id="dsTpl" style="margin-right:auto">Template ▾</button><button class="btn g" id="dsCancel">Cancel</button><button class="btn" id="dsOk">Ok</button>`);
   let tab = 'Style';
   const body = () => {
     let h = '';
@@ -803,7 +803,7 @@ function drawingSettings(d) {
         const opt = (k, v, list) => `<select data-k="${k}">${list.map(([x, n]) => `<option value="${x}" ${v === x ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
         h += `<div class="fr"><label>${cb('trendOn', 'Trend line', d.trendOn !== false)}</label><div class="ctl">${swatch('trendColor', d.trendColor || d.color || '#787b86')}${wSel('trendW', d.trendW || 1)}${dSel('trendDash', d.trendDash ?? 1)}</div></div>`;
         h += `<div class="fr"><label>Levels line</label><div class="ctl">${wSel('width', d.width || 1)}${dSel('dash', d.dash || 0)}</div></div>`;
-        h += `<div class="fr"><label>Extend lines</label><div class="ctl">${cb('extL', 'Left', d.extL)}${cb('extR', 'Right', d.extR)}</div></div>`;
+        h += `<div class="fr"><label>Extend</label><div class="ctl"><select data-ext>${[['', "Don't extend"], ['l', 'Extend left'], ['r', 'Extend right'], ['lr', 'Extend both']].map(([v, n]) => `<option value="${v}" ${(d.extL ? 'l' : '') + (d.extR ? 'r' : '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
         h += `<div class="fr"><label>Reverse</label><div class="ctl">${cb('reverse', '', d.reverse)}</div></div>`;
         h += `<div class="fr"><label>Prices</label><div class="ctl">${cb('showPrices', '', d.showPrices !== false)}</div></div>`;
         h += `<div class="fr"><label>Levels</label><div class="ctl">${cb('showLevels', '', d.showLevels !== false)}${opt('pct', d.pct ? '1' : '', [['', 'Values'], ['1', 'Percents']])}</div></div>`;
@@ -811,13 +811,14 @@ function drawingSettings(d) {
         h += `<div class="fr"><label>Font size</label><div class="ctl"><select data-k="fsize">${[10, 11, 12, 14, 16, 20, 24].map(z => `<option ${(d.fsize || 12) == z ? 'selected' : ''}>${z}</option>`).join('')}</select></div></div>`;
         h += `<div class="fr"><label>${cb('bgOn', 'Background', d.bgOn !== false)}</label><div class="ctl"><input type="range" min="0" max="100" data-bga value="${Math.round(100 - (d.bgAlpha ?? 0.12) * 100)}" style="width:150px"><span class="note" style="margin:0">${Math.round(100 - (d.bgAlpha ?? 0.12) * 100)}% transparent</span></div></div>`;
         h += `<div class="fr"><label>${cb('oneColorOn', 'Use one color', !!d.oneColor)}</label><div class="ctl">${swatch('oneColor', d.oneColor || '#2962ff')}</div></div>`;
-        h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:10px">${d.levels.map((L, i) => `<div class="ctl" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-lv-on="${i}" ${L.on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#2962ff"><input type="number" step="any" data-lv="${i}" value="${L.v}" style="width:90px">${swatch('lv' + i, L.c)}</div>`).join('')}</div>`;
+        h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:10px">${d.levels.map((L, i) => `<div class="ctl fiblv ${L.on ? '' : 'off'}" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-lv-on="${i}" ${L.on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#131722"><input type="number" step="any" data-lv="${i}" value="${L.v}" style="width:90px">${swatch('lv' + i, L.c)}</div>`).join('')}</div>`;
       } else if (d.levels) {
         h += `<div class="fr"><label>Options</label><div class="ctl"><label class="chk"><input type="checkbox" data-b="labels" ${d.labels !== false ? 'checked' : ''}>Show prices &amp; levels</label><label class="chk"><input type="checkbox" data-b="extR" ${d.extR ? 'checked' : ''}>Extend lines right</label></div></div>`;
         h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:6px">${d.levels.map((L, i) => `<div class="ctl" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-lv-on="${i}" ${L.on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#2962ff"><input type="number" step="any" data-lv="${i}" value="${L.v}" style="width:90px">${swatch('lv' + i, L.c)}</div>`).join('')}</div>`;
       }
     }
     if (tab === 'Text') h += `<div class="fr"><label>Text</label><div class="ctl">${swatch('color', d.color)}<select data-k="size">${[10, 11, 12, 14, 16, 20, 24, 28, 32, 40].map(s => `<option ${d.size == s ? 'selected' : ''}>${s}</option>`).join('')}</select><label class="chk"><input type="checkbox" data-b="bold" ${d.bold ? 'checked' : ''}><b>B</b></label><label class="chk"><input type="checkbox" data-b="italic" ${d.italic ? 'checked' : ''}><i>I</i></label></div></div><textarea data-k="text" placeholder="Add text">${esc(d.text || '')}</textarea>`;
+    if (tab === 'Visibility') h += `<p class="note" style="margin-top:0">Show this drawing on these timeframes:</p>` + Object.keys(TF).map(tf => `<div class="fr"><label class="chk"><input type="checkbox" data-tfv="${tf}" ${!d.tfs || d.tfs.includes(tf) ? 'checked' : ''}>${TF_NAME[tf]}</label></div>`).join('');
     if (tab === 'Coordinates') {
       const names = { long: ['Entry', 'Target', 'Stop'], short: ['Entry', 'Target', 'Stop'], xabcd: ['X', 'A', 'B', 'C', 'D'], abcd: ['A', 'B', 'C', 'D'] }[d.type] || [];
       const pts = ['brush', 'hl'].includes(d.type) ? [] : d.pts;
@@ -842,12 +843,21 @@ function drawingSettings(d) {
     if (el.dataset.bga !== undefined) { d.bgAlpha = (100 - +el.value) / 100; const n = el.nextElementSibling; if (n) n.textContent = el.value + '% transparent'; }
     if (el.dataset.b) { if (el.dataset.b === 'oneColorOn') d.oneColor = el.checked ? (d._one || '#2962ff') : (d._one = d.oneColor, null); else if (el.dataset.b === 'fillOn') d.fill = el.checked ? (d._fill || 'rgba(41,98,255,0.15)') : (d._fill = d.fill, null); else d[el.dataset.b] = el.checked; }
     if (el.dataset.lv !== undefined) d.levels[+el.dataset.lv].v = +el.value;
-    if (el.dataset.lvOn !== undefined) d.levels[+el.dataset.lvOn].on = el.checked;
+    if (el.dataset.lvOn !== undefined) { d.levels[+el.dataset.lvOn].on = el.checked; el.parentElement.classList.toggle('off', !el.checked); }
+    if (el.dataset.ext !== undefined) { d.extL = el.value.includes('l'); d.extR = el.value.includes('r'); }
+    if (el.dataset.tfv !== undefined) { const all = Object.keys(TF), on = [...root.querySelectorAll('[data-tfv]')].filter(x => x.checked).map(x => x.dataset.tfv); if (on.length === all.length) delete d.tfs; else d.tfs = on; }
     if (el.dataset.pp !== undefined && el.value !== '') { d.pts[+el.dataset.pp].p = +el.value; if (['long', 'short'].includes(d.type) && el.dataset.pp === '0') d.pts[2].t = d.pts[0].t; }
     if (el.dataset.pt !== undefined && el.value) { const t = Date.parse(el.value + 'Z') / 1000; if (isFinite(t)) d.pts[+el.dataset.pt].t = t; }
     apply();
   });
-  $('#dsOk').onclick = () => { const now = JSON.stringify(d); if (now !== orig) { D.undo.push(JSON.stringify(D.list.map(x => x === d ? JSON.parse(orig) : x))); D.redo = []; } closeModal(); saveDrawings(); showDtb(); draw(); };
+  $('#dsTpl').onclick = e => { const r = e.currentTarget.getBoundingClientRect();
+    openMenu(`<div class="mi" data-v="save"><span>Save as default</span></div><div class="mi" data-v="apply"><span>Apply default</span></div><div class="mi" data-v="reset"><span>Reset to factory default</span></div>`, r.left, r.top - 112, ev => {
+      const it = ev.target.closest('[data-v]'); if (!it) return; closeMenu(); const v = it.dataset.v;
+      if (v === 'save') { rememberStyle(d); toast('Saved as default'); }
+      if (v === 'apply' && D.defs[d.type]) Object.assign(d, JSON.parse(JSON.stringify(D.defs[d.type])));
+      if (v === 'reset') { delete D.defs[d.type]; store.set('toolDefs', D.defs); const f = newDrawing(d.type, d.pts[0]); for (const k of STYLE_KEYS) if (f[k] !== undefined) d[k] = JSON.parse(JSON.stringify(f[k])); else delete d[k]; }
+      body(); apply(); }); };
+  $('#dsOk').onclick = () => { rememberStyle(d); const now = JSON.stringify(d); if (now !== orig) { D.undo.push(JSON.stringify(D.list.map(x => x === d ? JSON.parse(orig) : x))); D.redo = []; } closeModal(); saveDrawings(); showDtb(); draw(); };
   $('#dsCancel').onclick = () => { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, JSON.parse(orig)); closeModal(); saveDrawings(); showDtb(); draw(); };
 }
 

@@ -270,3 +270,5 @@ body[data-ink] #chartArea,body[data-ink] #chartArea canvas{cursor:crosshair!impo
 #penBar .presz{flex:none;width:100%;height:8px;margin:2px 0 -4px;cursor:ns-resize;position:relative}#penBar .presz::after{content:'';position:absolute;left:50%;top:3px;width:16px;height:2px;margin-left:-8px;border-radius:2px;background:var(--bd)}#penBar .presz:hover::after{background:var(--ac)}
 .kzb .kzh,.kzb .kzr{display:grid;grid-template-columns:22px 1fr 104px 96px 96px 34px;gap:6px;align-items:center;margin:4px 0}
 .kzb .kzh{font-size:11px;color:var(--mut);margin-top:10px}.kzb .kzr input:not([type=checkbox]),.kzb .kzr select{width:100%;min-width:0;height:30px}
+
+.fiblv.off input[type=number]{background:var(--hov);color:var(--mut)}.fiblv.off .swb{opacity:.55}

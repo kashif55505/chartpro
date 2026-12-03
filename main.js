@@ -64,6 +64,7 @@ function setupUpdater() {
   autoUpdater.on('error', e => send('error', { message: String(e && e.message || e).split('\n')[0] }));
 }
 ipcMain.handle('app-version', () => app.getVersion());
+ipcMain.handle('capture', async e => { const w = BrowserWindow.fromWebContents(e.sender); const img = await w.webContents.capturePage(); return img.toDataURL(); });
 ipcMain.handle('update-check', async () => {
   if (!app.isPackaged) { send('error', { message: 'Updates work only in the installed app' }); return; }
   try { await autoUpdater.checkForUpdates(); } catch (e) { send('error', { message: String(e.message || e).split('\n')[0] }); }

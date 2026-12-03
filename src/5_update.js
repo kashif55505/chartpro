@@ -27,7 +27,7 @@ function installNow() {
 function openUpdDialog() { const root = openModal('Software update', '<div id="updBox"></div>'); updSection(root.querySelector('#updBox')); }
 function updSection(el) {
   if (!window.chartproApp) { el.innerHTML = '<p class="note">Updates are available in the installed desktop app.</p>'; return; }
-  el.innerHTML = `<div class="updPanel"><img src="icon.png" alt=""><div class="updInfo"><b>Gurleen Trader</b><span class="note">Installed version ${esc(window.chartproApp.version || APP_VERSION)}</span>
+  el.innerHTML = `<div class="updPanel"><img src="icon.png" alt=""><div class="updInfo"><b>Gurleen Trader</b><span class="note">Installed version ${esc(APP_VERSION)}</span>
     <div id="updStat" class="updStat"></div><div class="updBar hidden" id="updBar"><i></i></div></div></div>
     <p class="note" style="margin-top:14px">Updates are downloaded from GitHub and installed in place — your drawings, watchlist and settings are kept.</p>
     <div style="margin-top:14px;display:flex;justify-content:flex-end"><button class="btn pri" id="updAct">Check for updates</button></div>`;

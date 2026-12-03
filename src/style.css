@@ -86,7 +86,7 @@ svg{stroke:currentColor;fill:none;stroke-width:1.2;shape-rendering:geometricPrec
 #favBar button:hover{background:var(--hov)}#favBar button.on{color:var(--ac);background:var(--acbg)}
 #favBar svg{width:28px;height:28px}#favBar button.drag{opacity:.4}#favBar button.dropl{box-shadow:inset 2px 0 0 var(--ac)}#favBar .grip{width:14px;cursor:grab;color:#b2b5be}
 /* menus / popups */
-.menu{position:fixed;z-index:40;background:#fff;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.18),0 0 1px rgba(0,0,0,.3);padding:6px 0;min-width:200px;max-height:80vh;overflow-y:auto;color:var(--tx)}
+.menu{position:fixed;z-index:70;background:#fff;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.18),0 0 1px rgba(0,0,0,.3);padding:6px 0;min-width:200px;max-height:80vh;overflow-y:auto;color:var(--tx)}
 .mi{display:flex;align-items:center;gap:10px;padding:0 12px;height:34px;cursor:pointer;white-space:nowrap;font-size:14px}
 .mi:hover,.mi.on{background:var(--hov)}
 .mi.act{color:var(--ac)}
@@ -194,7 +194,7 @@ input[type=number]{width:110px}
 .inav button.on{background:var(--hov);font-weight:600}
 kbd{background:var(--hov);border:1px solid #d1d4dc;border-bottom-width:2px;border-radius:4px;padding:0 6px;font:12px/20px inherit}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13px}
-#toasts{position:fixed;right:60px;bottom:50px;z-index:60;display:flex;flex-direction:column;gap:6px}
+#toasts{position:fixed;right:60px;bottom:50px;z-index:80;display:flex;flex-direction:column;gap:6px}
 .toast{background:#fff;border-left:4px solid var(--ac);padding:10px 14px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.2);max-width:360px;font-size:13px}
 .toast.e{border-color:var(--dn)}.toast.s{border-color:var(--up)}
 .upd{background:var(--up)!important;color:#fff!important;font-weight:600}
@@ -252,3 +252,7 @@ svg.ti{stroke-width:1;overflow:visible}
 #penBtn.on{background:var(--acbg);color:var(--ac)}
 
 .otag{font-style:normal;font-size:9px;font-weight:600;letter-spacing:.3px;color:#2962ff;background:#e3effd;border-radius:3px;padding:1px 4px;flex:none}
+#inkLayer{position:fixed;inset:0;width:100vw;height:100vh;z-index:60;display:none;touch-action:none}
+#inkLayer.on{display:block}#inkLayer.pass{pointer-events:none}
+#penBar{position:fixed;z-index:61}
+.inkText{position:fixed;z-index:62;min-width:160px;background:rgba(255,255,255,.9);border:1px dashed #2962ff;border-radius:4px;padding:2px 4px;font-weight:600;font-family:inherit;resize:none;outline:none;line-height:1.3}

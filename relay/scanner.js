@@ -28,6 +28,9 @@ const DEFAULTS = {
   strongBody: 1.0,           // breakout candle body ≥ this × average body of the last 20 candles
   armMin: 120,               // how long to wait for the pullback, in minutes
   fakeoutBars: 6,            // fakeout must be confirmed within 6 candles of the breakout
+  slMode: 'structure',       // 'structure': SL beyond the last SWING high/low of the structure (e.g. the day's 3,739 high)
+                             // 'pullback':  SL beyond the pullback's own small high/low (old way, gives tiny SLs)
+  structureMin: 120,         // a structure swing is the highest/lowest point of 2 hours on each side
   maxChaseAtr: 1.5,          // the trigger candle may close at most 1.5 × ATR past the level (no chasing)
   cooldownMin: 30,           // no second signal in the same direction for 30 minutes
   expireMin: 1440,           // a signal that reaches neither TP1 nor SL in 24 hours is marked expired
@@ -98,6 +101,7 @@ function trendOf(highs, lows) {
 function replay(bars, sc, cfg) {
   const s = series(bars), { n, H, L, O, C, T } = s, p = cfg.pivot, pip = sc.pip, tfSec = TF_SEC[cfg.tf] || 300, armBars = Math.max(6, Math.round(cfg.armMin * 60 / tfSec));
   const highs = [], lows = [], arms = [], breakouts = [], signals = [], setups = [], skipped = [];
+  const mp = Math.max(p + 1, Math.round((cfg.structureMin || 120) * 60 / tfSec)), majorHighs = [], majorLows = [];   // structure swings
   const lastSig = { BUY: -Infinity, SELL: -Infinity };
   const r = x => +x.toFixed(sc.digits);
   const start = Math.max(30, 2 * p + 1);
@@ -118,6 +122,17 @@ function replay(bars, sc, cfg) {
       }
       if (isH) highs.push({ i, price: H[i], broken: false, swept: false });
       if (isL) lows.push({ i, price: L[i], broken: false, swept: false });
+    }
+    const im = k - mp;
+    if (im >= mp) {
+      let isH = true, isL = true;
+      for (let j = im - mp; j <= im + mp && (isH || isL); j++) {
+        if (j === im) continue;
+        if (j < im ? H[j] >= H[im] : H[j] > H[im]) isH = false;
+        if (j < im ? L[j] <= L[im] : L[j] < L[im]) isL = false;
+      }
+      if (isH) majorHighs.push(im);
+      if (isL) majorLows.push(im);
     }
     for (const x of lows) if (!x.swept && k > x.i + p && L[k] < x.price) x.swept = true;
     for (const x of highs) if (!x.swept && k > x.i + p && H[k] > x.price) x.swept = true;
@@ -142,7 +157,14 @@ function replay(bars, sc, cfg) {
       const hour = Math.floor(T[k] / 3600) % 24;
       if (cfg.skipHoursUTC.includes(hour)) { why('Sydney / rollover ka waqt'); continue; }
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
-      const entry = C[k], buf = sc.slBufPips * pip, sl = sell ? arm.ext + buf : arm.ext - buf, risk = Math.abs(sl - entry), slPips = risk / pip;
+      // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
+      let anchor = arm.ext;
+      if (cfg.slMode !== 'pullback') {
+        const list = sell ? majorHighs : majorLows, from = list.length ? list[list.length - 1] : Math.max(0, k - 2 * mp);
+        anchor = sell ? -Infinity : Infinity;
+        for (let j = from; j <= k; j++) anchor = sell ? Math.max(anchor, H[j]) : Math.min(anchor, L[j]);
+      }
+      const entry = C[k], buf = sc.slBufPips * pip, sl = sell ? anchor + buf : anchor - buf, risk = Math.abs(sl - entry), slPips = risk / pip;
       if (!(risk > 0)) continue;
       if (slPips > sc.maxSlPips) { why(`SL ${Math.round(slPips)} pips, ${sc.maxSlPips} se bara`); continue; }
       if (slPips < sc.minSlPips) { why(`SL ${Math.round(slPips)} pips, bohat chhota`); continue; }

@@ -51,7 +51,7 @@ npm run dist       # installer dist/ mein banayen (Windows par)
 | `GUIDE.md` | Istemal ka tareeqa (tools aur shortcuts) |
 
 ## Signals (scanner)
-VPS par relay ke andar `relay/scanner.js` chalta hai. Har 5 second live price check karta hai (TP/SL hit, price setup zone mein), aur har 1m, 3m, 5m candle band hote hi XM ke candles (GOLD, BTCUSD) par rules lagata hai. MT5 se sirf parhna hai: koi trade nahi, login kahin nahi jata, aur ye reads VPS ke apne MT5 terminal se hoti hain, XM ke server par koi extra bojh nahi:
+VPS par relay ke andar `relay/scanner.js` chalta hai. Har 5 second live price check karta hai (TP/SL hit, price setup zone mein), aur har 1m, 3m, 5m candle band hote hi XM ke GOLD candles par rules lagata hai (BTC band hai; chahiye to scanner.json mein "symbols" mein BTCUSD daal dein). MT5 se sirf parhna hai: koi trade nahi, login kahin nahi jata, aur ye reads VPS ke apne MT5 terminal se hoti hain, XM ke server par koi extra bojh nahi:
 breakdown/breakout ya fakeout → pullback → confirmation candle → signal (Entry, SL last swing, TP1 1:1, TP2 agle swing se 30 pips pehle).
 SL 140 pips (Gold) se bara ho, ya PDH/PDL/session high-low beech mein ho, to signal nahi deta. Sydney ke ghante skip.
 

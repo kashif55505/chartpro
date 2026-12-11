@@ -41,13 +41,17 @@ const DEFAULTS = {
   notifySetups: ['5m'],      // "setup ban raha hai, pullback ka wait" messages for these timeframes ([] = off)
   notifyZone: true,          // live message the moment price reaches a waiting setup's level
   displayTz: 'Asia/Dubai',
+  // Gold only. To scan BTC as well, put both entries of SYMBOLS below in scanner.json → "symbols".
   symbols: [
     { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 15, tp2BufPips: 30, slBufPips: 3 },
-    { name: 'BTCUSD', aliases: ['BTCUSD#', 'BTCUSDm'], label: 'BTC', pip: 1, digits: 2, maxSlPips: 900, minSlPips: 50, tp2BufPips: 30, slBufPips: 10 },
   ],
   telegram: { token: '', chats: [], code: '' },
 };
 const TF_SEC = { '1m': 60, '3m': 180, '5m': 300, '15m': 900 };
+const SYMBOLS = {   // ready-made entries for scanner.json
+  GOLD: { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 15, tp2BufPips: 30, slBufPips: 3 },
+  BTCUSD: { name: 'BTCUSD', aliases: ['BTCUSD#', 'BTCUSDm'], label: 'BTC', pip: 1, digits: 2, maxSlPips: 900, minSlPips: 50, tp2BufPips: 30, slBufPips: 10 },
+};
 
 // ------------------------------------------------------------------ strategy (pure, no I/O)
 function series(bars) {
@@ -286,7 +290,7 @@ function start({ ask, online, dir }) {
           if (/^\/start/.test(cmd)) {
             const ok = known || !chats().length || !cfg.telegram.code || arg === cfg.telegram.code;
             if (ok && !known) { st.chats.push(chat); save(); }
-            await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Gurleen Trader signals ON. Gold aur BTC ke signals yahan aayenge.\n/stats — win ratio\n/stop — band karein' : 'Code ghalat hai. /start CODE bhejein.' });
+            await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Gurleen Trader signals ON. Gold ke signals yahan aayenge.\n/stats — win ratio\n/stop — band karein' : 'Code ghalat hai. /start CODE bhejein.' });
           } else if (/^\/stop/.test(cmd) && known) { st.chats = st.chats.filter(c => String(c) !== chat); save(); await tg('sendMessage', { chat_id: chat, text: 'Signals band. Dobara: /start' }); }
           else if (/^\/stats/.test(cmd) && known) await tg('sendMessage', { chat_id: chat, text: statsText(), parse_mode: 'HTML' });
         }
@@ -412,4 +416,4 @@ function start({ ask, online, dir }) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-module.exports = { start, replay, outcome, statsOf, liquidityLevels, signalText, DEFAULTS };
+module.exports = { start, replay, outcome, statsOf, liquidityLevels, signalText, DEFAULTS, SYMBOLS };

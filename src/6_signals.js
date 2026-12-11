@@ -1,5 +1,5 @@
 // ------------------------------------------------------------------ Signals: Ma'am's strategy, scanned 24/7 on the VPS relay
-// The relay (relay/scanner.js) checks XM Gold and BTC every 5 seconds (1m, 3m and 5m rules) and sends Telegram messages.
+// The relay (relay/scanner.js) checks XM Gold every 5 seconds (1m, 3m and 5m rules) and sends Telegram messages.
 // This panel shows the same signals, the pending setups and the win ratio of each asset separately.
 const SG = { data: null, hist: [], histStats: {}, seen: new Set(store.get('sgSeen', [])), first: true };
 const SG_STATUS = { open: ['Open', 'op'], tp1: ['TP1 ✓ chal rahi', 'w'], TP1: ['TP1 ✓', 'w'], TP2: ['TP2 ✓', 'w'], SL: ['SL ✗', 'l'], expired: ['Expired', 'op'] };

@@ -60,4 +60,6 @@ SL 140 pips (Gold) se bara ho, ya PDH/PDL/session high-low beech mein ho, to sig
 2. VPS par PowerShell (Administrator) mein: `irm https://raw.githubusercontent.com/kashif55505/chartpro/main/server/update-relay.ps1 | iex`
 3. Token paste karein. Phir Telegram mein apne bot ko `/start` bhejein. `/stats` = win ratio.
 
+App mein: **⚡ Signals** panel (Gold/BTC win ratio alag), aur XM chart (GOLD/BTCUSD) par har signal ki trade TradingView jaisi position ban kar dikhti hai: Entry, SL (laal), TP1 aur TP2 (hara), chalti trade right side tak, band trade ka nateeja (TP1/TP2/SL).
+
 Settings `C:\GurleenTrader\relay\scanner.json` mein (timeframe, max SL, symbols waghera — default `relay/scanner.js` ke upar likhe hain).

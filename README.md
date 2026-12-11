@@ -51,7 +51,7 @@ npm run dist       # installer dist/ mein banayen (Windows par)
 | `GUIDE.md` | Istemal ka tareeqa (tools aur shortcuts) |
 
 ## Signals (scanner)
-VPS par relay ke andar `relay/scanner.js` chalta hai. Har 5m candle band hone ke 5 second baad XM ke candles (GOLD, BTCUSD) ek dafa parhta hai (MT5 se sirf parhna, koi trade nahi, login kahin nahi jata):
+VPS par relay ke andar `relay/scanner.js` chalta hai. Har 5 second live price check karta hai (TP/SL hit, price setup zone mein), aur har 3m aur 5m candle band hote hi XM ke GOLD candles par rules lagata hai (SL = structure ka last swing high/low, 140 pips se door ho to trade skip) (BTC band hai; chahiye to scanner.json mein "symbols" mein BTCUSD daal dein). MT5 se sirf parhna hai: koi trade nahi, login kahin nahi jata, aur ye reads VPS ke apne MT5 terminal se hoti hain, XM ke server par koi extra bojh nahi:
 breakdown/breakout ya fakeout → pullback → confirmation candle → signal (Entry, SL last swing, TP1 1:1, TP2 agle swing se 30 pips pehle).
 SL 140 pips (Gold) se bara ho, ya PDH/PDL/session high-low beech mein ho, to signal nahi deta. Sydney ke ghante skip.
 
@@ -59,5 +59,7 @@ SL 140 pips (Gold) se bara ho, ya PDH/PDL/session high-low beech mein ho, to sig
 1. Telegram mein @BotFather ko `/newbot` bhejein, bot ka token copy karein.
 2. VPS par PowerShell (Administrator) mein: `irm https://raw.githubusercontent.com/kashif55505/chartpro/main/server/update-relay.ps1 | iex`
 3. Token paste karein. Phir Telegram mein apne bot ko `/start` bhejein. `/stats` = win ratio.
+
+App mein: **⚡ Signals** panel (Gold/BTC win ratio alag), aur XM chart (GOLD/BTCUSD) par har signal ki trade TradingView jaisi position ban kar dikhti hai: Entry, SL (laal), TP1 aur TP2 (hara), chalti trade right side tak, band trade ka nateeja (TP1/TP2/SL).
 
 Settings `C:\GurleenTrader\relay\scanner.json` mein (timeframe, max SL, symbols waghera — default `relay/scanner.js` ke upar likhe hain).

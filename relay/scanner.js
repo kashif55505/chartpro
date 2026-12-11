@@ -1,7 +1,7 @@
 // Gurleen Trader signal scanner — runs inside the relay on the VPS, 24/7.
 //
-// Every few seconds it reads closed 5m candles (XM, through ChartPro Agent), checks Ma'am's rules and,
-// when a setup completes, sends a Telegram message and lists it under GET /api/signals for the apps.
+// Every 5 seconds it checks the live price, and at every 1m / 3m / 5m candle close it checks Ma'am's rules on
+// XM candles (through ChartPro Agent). When a setup completes it sends a Telegram message and lists it under GET /api/signals for the apps.
 //
 // Rules (from the course):
 //   • Breakdown / breakout: a strong candle BODY closes beyond a swing low / high  → wait for the pullback
@@ -21,16 +21,19 @@ const path = require('path');
 
 const DEFAULTS = {
   enabled: true,
-  tf: '5m',
-  bars: 800,                 // candles read per scan (800 × 5m ≈ 2.8 days)
-  pollSec: 15,               // how often to check whether a new candle has closed (data is read once per candle)
+  tfs: ['3m', '5m'],         // timeframes scanned (1m left out: too much noise for swing-based SLs)
+  bars: { '1m': 3000, '3m': 1200, '5m': 800 },   // 1m is used only if added to tfs   // candles read per timeframe (enough for yesterday's high/low)
+  pollSec: 5,                // live price check every 5 seconds (TP/SL hits, price entering a setup zone)
   pivot: 3,                  // a swing high/low is the extreme of 3 candles on each side
   strongBody: 1.0,           // breakout candle body ≥ this × average body of the last 20 candles
-  armBars: 24,               // how long to wait for the pullback (24 × 5m = 2 hours)
+  armMin: 120,               // how long to wait for the pullback, in minutes
   fakeoutBars: 6,            // fakeout must be confirmed within 6 candles of the breakout
+  slMode: 'structure',       // 'structure': SL beyond the last SWING high/low of the structure (e.g. the day's 3,739 high)
+                             // 'pullback':  SL beyond the pullback's own small high/low (old way, gives tiny SLs)
+  structureMin: 120,         // a structure swing is the highest/lowest point of 2 hours on each side
   maxChaseAtr: 1.5,          // the trigger candle may close at most 1.5 × ATR past the level (no chasing)
   cooldownMin: 30,           // no second signal in the same direction for 30 minutes
-  expireBars: 288,           // a signal that reaches neither TP1 nor SL in 24h is marked expired
+  expireMin: 1440,           // a signal that reaches neither TP1 nor SL in 24 hours is marked expired
   skipHoursUTC: [21, 22, 23],// Sydney session / daily rollover
   sessions: [                // UTC hours, used for session liquidity
     { name: 'Asia', from: 0, to: 7 },
@@ -38,15 +41,20 @@ const DEFAULTS = {
     { name: 'New York', from: 13, to: 21 },
   ],
   liquidityFilter: true,
-  notifySetups: true,        // also send "setup ban raha hai, pullback ka wait" messages
+  notifySetups: ['5m'],      // "setup ban raha hai, pullback ka wait" messages for these timeframes ([] = off)
+  notifyZone: true,          // live message the moment price reaches a waiting setup's level
   displayTz: 'Asia/Dubai',
+  // Gold only. To scan BTC as well, put both entries of SYMBOLS below in scanner.json → "symbols".
   symbols: [
     { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 15, tp2BufPips: 30, slBufPips: 3 },
-    { name: 'BTCUSD', aliases: ['BTCUSD#', 'BTCUSDm'], label: 'BTC', pip: 1, digits: 2, maxSlPips: 900, minSlPips: 50, tp2BufPips: 30, slBufPips: 10 },
   ],
   telegram: { token: '', chats: [], code: '' },
 };
 const TF_SEC = { '1m': 60, '3m': 180, '5m': 300, '15m': 900 };
+const SYMBOLS = {   // ready-made entries for scanner.json
+  GOLD: { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 15, tp2BufPips: 30, slBufPips: 3 },
+  BTCUSD: { name: 'BTCUSD', aliases: ['BTCUSD#', 'BTCUSDm'], label: 'BTC', pip: 1, digits: 2, maxSlPips: 900, minSlPips: 50, tp2BufPips: 30, slBufPips: 10 },
+};
 
 // ------------------------------------------------------------------ strategy (pure, no I/O)
 function series(bars) {
@@ -91,15 +99,16 @@ function trendOf(highs, lows) {
 // Walks the candles from left to right exactly as they happened (no look-ahead) and returns
 // every signal, setup and skipped trigger that Ma'am's rules give.
 function replay(bars, sc, cfg) {
-  const s = series(bars), { n, H, L, O, C, T } = s, p = cfg.pivot, pip = sc.pip, tfSec = TF_SEC[cfg.tf] || 300;
+  const s = series(bars), { n, H, L, O, C, T } = s, p = cfg.pivot, pip = sc.pip, tfSec = TF_SEC[cfg.tf] || 300, armBars = Math.max(6, Math.round(cfg.armMin * 60 / tfSec));
   const highs = [], lows = [], arms = [], breakouts = [], signals = [], setups = [], skipped = [];
+  const mp = Math.max(p + 1, Math.round((cfg.structureMin || 120) * 60 / tfSec)), majorHighs = [], majorLows = [];   // structure swings
   const lastSig = { BUY: -Infinity, SELL: -Infinity };
   const r = x => +x.toFixed(sc.digits);
   const start = Math.max(30, 2 * p + 1);
   const newArm = (k, dir, type, level, extra = {}) => {
-    const a = s.atr[k] || pip * 10, arm = { id: `${sc.name}-${T[k]}-${dir}-${type}`, k, time: T[k] + tfSec, dir, type, level, tol: Math.max(a * 0.25, pip * 5), touched: false, trough: dir === 'SELL' ? L[k] : H[k], ext: dir === 'SELL' ? -Infinity : Infinity, ...extra };
+    const a = s.atr[k] || pip * 10, arm = { id: `${sc.name}-${cfg.tf}-${T[k]}-${dir}-${type}`, k, time: T[k] + tfSec, dir, type, level, tol: Math.max(a * 0.25, pip * 5), touched: false, trough: dir === 'SELL' ? L[k] : H[k], ext: dir === 'SELL' ? -Infinity : Infinity, ...extra };
     for (const x of [...arms]) if (x.dir === dir) arms.splice(arms.indexOf(x), 1);   // newest setup per direction wins
-    arms.push(arm); setups.push({ id: arm.id, sym: sc.name, label: sc.label, dir, type, level: r(level), time: arm.time });
+    arms.push(arm); setups.push({ id: arm.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir, type, level: r(level), time: arm.time });
   };
   for (let k = 0; k < n; k++) {
     // a swing at i is only known p candles later
@@ -114,6 +123,17 @@ function replay(bars, sc, cfg) {
       if (isH) highs.push({ i, price: H[i], broken: false, swept: false });
       if (isL) lows.push({ i, price: L[i], broken: false, swept: false });
     }
+    const im = k - mp;
+    if (im >= mp) {
+      let isH = true, isL = true;
+      for (let j = im - mp; j <= im + mp && (isH || isL); j++) {
+        if (j === im) continue;
+        if (j < im ? H[j] >= H[im] : H[j] > H[im]) isH = false;
+        if (j < im ? L[j] <= L[im] : L[j] < L[im]) isL = false;
+      }
+      if (isH) majorHighs.push(im);
+      if (isL) majorLows.push(im);
+    }
     for (const x of lows) if (!x.swept && k > x.i + p && L[k] < x.price) x.swept = true;
     for (const x of highs) if (!x.swept && k > x.i + p && H[k] > x.price) x.swept = true;
     if (k < start) continue;
@@ -122,7 +142,7 @@ function replay(bars, sc, cfg) {
     // 1) setups waiting for their pullback
     for (const arm of [...arms]) {
       const sell = arm.dir === 'SELL', drop = () => arms.splice(arms.indexOf(arm), 1);
-      if (k - arm.k > cfg.armBars) { drop(); continue; }
+      if (k - arm.k > armBars) { drop(); continue; }
       // the pullback's extreme counts from the lowest point after the break (sell) / highest (buy)
       if (sell) { if (L[k] < arm.trough) { arm.trough = L[k]; arm.ext = H[k]; } else arm.ext = Math.max(arm.ext, H[k]); }
       else { if (H[k] > arm.trough) { arm.trough = H[k]; arm.ext = L[k]; } else arm.ext = Math.min(arm.ext, L[k]); }
@@ -137,7 +157,14 @@ function replay(bars, sc, cfg) {
       const hour = Math.floor(T[k] / 3600) % 24;
       if (cfg.skipHoursUTC.includes(hour)) { why('Sydney / rollover ka waqt'); continue; }
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
-      const entry = C[k], buf = sc.slBufPips * pip, sl = sell ? arm.ext + buf : arm.ext - buf, risk = Math.abs(sl - entry), slPips = risk / pip;
+      // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
+      let anchor = arm.ext;
+      if (cfg.slMode !== 'pullback') {
+        const list = sell ? majorHighs : majorLows, from = list.length ? list[list.length - 1] : Math.max(0, k - 2 * mp);
+        anchor = sell ? -Infinity : Infinity;
+        for (let j = from; j <= k; j++) anchor = sell ? Math.max(anchor, H[j]) : Math.min(anchor, L[j]);
+      }
+      const entry = C[k], buf = sc.slBufPips * pip, sl = sell ? anchor + buf : anchor - buf, risk = Math.abs(sl - entry), slPips = risk / pip;
       if (!(risk > 0)) continue;
       if (slPips > sc.maxSlPips) { why(`SL ${Math.round(slPips)} pips, ${sc.maxSlPips} se bara`); continue; }
       if (slPips < sc.minSlPips) { why(`SL ${Math.round(slPips)} pips, bohat chhota`); continue; }
@@ -188,20 +215,19 @@ function replay(bars, sc, cfg) {
       breakouts.push({ k, up: true, high: H[k], low: L[k], level: lvl });
     }
   }
-  return { signals, setups, skipped, pending: arms.map(a => ({ id: a.id, sym: sc.name, label: sc.label, dir: a.dir, type: a.type, level: r(a.level), time: a.time, touched: a.touched })) };
+  return { signals, setups, skipped, pending: arms.map(a => ({ id: a.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir: a.dir, type: a.type, level: r(a.level), lo: r(a.level - a.tol), hi: r(a.level + a.tol), time: a.time, touched: a.touched })) };
 }
 
 // what happened to a signal after it was given: open → tp1 (running) → TP2 / TP1 (back to entry) | SL | expired
 function outcome(sig, bars, cfg) {
   const sell = sig.dir === 'SELL', after = bars.filter(b => b.time > sig.barTime);
-  let status = 'open', at = null, j = 0;
+  let status = 'open', at = null;
   for (const b of after) {
-    j++;
     if (status === 'open') {
       const hitSl = sell ? b.high >= sig.sl : b.low <= sig.sl, hitTp1 = sell ? b.low <= sig.tp1 : b.high >= sig.tp1;
       if (hitSl) { status = 'SL'; at = b.time; break; }             // both in one candle: count the loss
       if (hitTp1) { status = 'tp1'; at = b.time; if (sell ? b.low <= sig.tp2 : b.high >= sig.tp2) { status = 'TP2'; break; } continue; }
-      if (j >= cfg.expireBars) { status = 'expired'; at = b.time; break; }
+      if (b.time - sig.barTime >= cfg.expireMin * 60) { status = 'expired'; at = b.time; break; }
     } else if (status === 'tp1') {
       if (sell ? b.low <= sig.tp2 : b.high >= sig.tp2) { status = 'TP2'; at = b.time; break; }
       if (sell ? b.high >= sig.entry : b.low <= sig.entry) { status = 'TP1'; at = b.time; break; }   // SL moved to entry (CTC)
@@ -210,6 +236,7 @@ function outcome(sig, bars, cfg) {
   return { status, at };
 }
 const FINAL = new Set(['TP1', 'TP2', 'SL', 'expired']);
+const RANK = { open: 0, tp1: 1, TP1: 2, TP2: 2, SL: 2, expired: 2 };
 
 function statsOf(list) {
   const out = {};
@@ -249,13 +276,16 @@ function start({ ask, online, dir }) {
   const cfgFile = path.join(dir, 'scanner.json'), stateFile = path.join(dir, 'signals.json');
   let user = {};
   try { if (fs.existsSync(cfgFile)) user = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch (e) { console.log('scanner.json is not valid JSON:', e.message); }
-  const cfg = { ...DEFAULTS, ...user, telegram: { ...DEFAULTS.telegram, ...(user.telegram || {}) }, symbols: user.symbols || DEFAULTS.symbols };
+  const cfg = { ...DEFAULTS, ...user, bars: { ...DEFAULTS.bars, ...(user.bars || {}) }, telegram: { ...DEFAULTS.telegram, ...(user.telegram || {}) }, symbols: user.symbols || DEFAULTS.symbols };
+  cfg.tfs = (Array.isArray(cfg.tfs) ? cfg.tfs : [cfg.tfs]).filter(t => TF_SEC[t]);
   cfg.telegram.token = process.env.TELEGRAM_TOKEN || cfg.telegram.token;
   let st = { since: Math.floor(Date.now() / 1000), chats: [], signals: [], seen: [], tgOffset: 0 };
   try { if (fs.existsSync(stateFile)) st = { ...st, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch (e) {}
   const save = () => { try { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(st)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { console.log('scanner: could not save', e.message); } };
-  const live = { pending: [], updated: 0, error: '', resolved: {} };
+  const live = { pending: {}, history: {}, updated: 0, error: '', prices: {} };
   const chats = () => [...new Set([...(cfg.telegram.chats || []).map(String), ...st.chats.map(String)])];
+  const scOf = name => cfg.symbols.find(x => x.name === name);
+  const seen = id => st.seen.includes(id), mark = id => { st.seen.push(id); if (st.seen.length > 800) st.seen = st.seen.slice(-800); };
 
   async function tg(method, params) {
     if (!cfg.telegram.token) return null;
@@ -282,7 +312,7 @@ function start({ ask, online, dir }) {
           if (/^\/start/.test(cmd)) {
             const ok = known || !chats().length || !cfg.telegram.code || arg === cfg.telegram.code;
             if (ok && !known) { st.chats.push(chat); save(); }
-            await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Gurleen Trader signals ON. Gold aur BTC ke signals yahan aayenge.\n/stats — win ratio\n/stop — band karein' : 'Code ghalat hai. /start CODE bhejein.' });
+            await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Gurleen Trader signals ON. Gold ke signals yahan aayenge.\n/stats — win ratio\n/stop — band karein' : 'Code ghalat hai. /start CODE bhejein.' });
           } else if (/^\/stop/.test(cmd) && known) { st.chats = st.chats.filter(c => String(c) !== chat); save(); await tg('sendMessage', { chat_id: chat, text: 'Signals band. Dobara: /start' }); }
           else if (/^\/stats/.test(cmd) && known) await tg('sendMessage', { chat_id: chat, text: statsText(), parse_mode: 'HTML' });
         }
@@ -291,11 +321,11 @@ function start({ ask, online, dir }) {
     }
   }
 
-  async function candles(sc) {
+  async function candles(sc, tf) {
     const names = [sc.resolved || sc.name, ...(sc.aliases || [])].filter((v, i, a) => a.indexOf(v) === i);
     let last = '';
     for (const name of names) {
-      const res = await ask(`/api/candles?count=${cfg.bars}&symbol=${encodeURIComponent(name)}&tf=${cfg.tf}`);
+      const res = await ask(`/api/candles?count=${cfg.bars[tf] || 1000}&symbol=${encodeURIComponent(name)}&tf=${tf}`);
       if (res.status === 200) { const j = JSON.parse(res.body); if (j.candles && j.candles.length) { sc.resolved = name; return j.candles; } }
       last = res.body;
       if (sc.resolved) break;
@@ -303,56 +333,109 @@ function start({ ask, online, dir }) {
     throw new Error(`${sc.name}: ${String(last).slice(0, 120)}`);
   }
 
-  // Light on MT5 / XM: candles are read only once per closed candle (2 small reads every 5 minutes),
-  // a few seconds after the close. Read-only: the agent never trades and never shares the login.
-  let busy = false, lastClose = 0;
-  async function scan() {
-    const tfSec = TF_SEC[cfg.tf] || 300, close = Math.floor((Date.now() / 1000 - 5) / tfSec) * tfSec;
-    if (busy || !cfg.enabled || !online() || close === lastClose) return; busy = true;
-    try {
-      const now = Math.floor(Date.now() / 1000), pending = [];
-      for (const sc of cfg.symbols) {
-        let bars = await candles(sc);
-        bars = bars.filter((b, i) => b.time + tfSec <= now && (!i || b.time > bars[i - 1].time));   // closed candles only
-        if (bars.length < 100) continue;
-        const res = replay(bars, sc, cfg);
-        pending.push(...res.pending);
-        const fresh = x => x.time >= now - 3 * tfSec && x.time >= st.since;
-        for (const su of res.setups) if (cfg.notifySetups && fresh(su) && !st.seen.includes(su.id)) {
-          st.seen.push(su.id);
-          await broadcast(`⏳ <b>${su.label}</b> setup ban raha hai: ${su.type === 'FO' ? 'fakeout' : su.dir === 'SELL' ? 'support toota' : 'resistance toota'} @ ${fmtPx(su.level, sc.digits)}. ${su.dir} ke liye pullback ka wait. Entry abhi NAHI.`);
-        }
-        for (const x of res.signals) if (fresh(x) && !st.signals.some(y => y.id === x.id)) {
-          const sig = { ...x, status: 'open', statusAt: null };
-          st.signals.push(sig); console.log('SIGNAL', x.dir, x.sym, x.entry, 'SL', x.sl, 'TP1', x.tp1, 'TP2', x.tp2);
-          await broadcast(signalText(sig, sc, cfg));
-        }
-        for (const sig of st.signals) {
-          if (sig.sym !== sc.name || FINAL.has(sig.status) || !bars.length || bars[0].time > sig.barTime) continue;
-          const o = outcome(sig, bars, cfg);
-          if (o.status !== sig.status) {
-            const was = sig.status; sig.status = o.status; sig.statusAt = o.at;
-            if (!(was === 'tp1' && o.status === 'TP1')) await broadcast(`${STATUS_TEXT[o.status]} · ${sig.dir} ${sig.label} @ ${fmtPx(sig.entry, sc.digits)}`);
-          }
+  async function setStatus(sig, status, at, how) {
+    if (RANK[status] <= RANK[sig.status] || FINAL.has(sig.status)) return;
+    const was = sig.status; sig.status = status; sig.statusAt = at;
+    const sc = scOf(sig.sym) || { digits: 2 };
+    if (!(was === 'tp1' && status === 'TP1')) await broadcast(`${STATUS_TEXT[status]} · ${sig.dir} ${sig.label} (${sig.tf}) @ ${fmtPx(sig.entry, sc.digits)}${how ? ' · ' + how : ''}`);
+    save();
+  }
+
+  // ---- every candle close of every timeframe: full rules on closed candles
+  const lastClose = {};
+  async function scanCandles(now) {
+    const errors = [];
+    for (const sc of cfg.symbols) for (const tf of cfg.tfs) {
+      const tfSec = TF_SEC[tf], close = Math.floor((now - 2) / tfSec) * tfSec, key = sc.name + tf;
+      if (lastClose[key] === close) continue;
+      let bars;
+      try { bars = await candles(sc, tf); } catch (e) { errors.push(`${sc.label} ${tf}: ${e.message}`); continue; }
+      bars = bars.filter((b, i) => b.time + tfSec <= now && (!i || b.time > bars[i - 1].time));   // closed candles only
+      if (bars.length < 100) continue;
+      const tcfg = { ...cfg, tf }, res = replay(bars, sc, tcfg);
+      live.pending[key] = res.pending;
+      // every setup the rules found in the candles we hold (≈2-3 days), with its result: shown on the charts as ✓ / ✗
+      live.history[key] = res.signals.map(x => { const o = outcome(x, bars, tcfg); return { ...x, status: o.status, statusAt: o.at }; });
+      const fresh = x => x.time >= now - 3 * tfSec && x.time >= st.since;
+      for (const su of res.setups) if ((cfg.notifySetups || []).includes(tf) && fresh(su) && !seen(su.id)) {
+        mark(su.id);
+        await broadcast(`⏳ <b>${su.label}</b> (${tf}) setup ban raha hai: ${su.type === 'FO' ? 'fakeout' : su.dir === 'SELL' ? 'support toota' : 'resistance toota'} @ ${fmtPx(su.level, sc.digits)}. ${su.dir} ke liye pullback ka wait. Entry abhi NAHI.`);
+      }
+      for (const x of res.signals) if (fresh(x) && !st.signals.some(y => y.id === x.id)) {
+        // one move, one signal: skip if the same symbol/direction was signalled on another timeframe a moment ago
+        if (st.signals.some(y => y.sym === x.sym && y.dir === x.dir && Math.abs(y.time - x.time) < cfg.cooldownMin * 60)) continue;
+        const sig = { ...x, status: 'open', statusAt: null };
+        st.signals.push(sig); save(); console.log('SIGNAL', x.tf, x.dir, x.sym, x.entry, 'SL', x.sl, 'TP1', x.tp1, 'TP2', x.tp2);
+        await broadcast(signalText(sig, sc, cfg));
+      }
+      for (const sig of st.signals) {
+        if (sig.sym !== sc.name || sig.tf !== tf || FINAL.has(sig.status) || bars[0].time > sig.barTime) continue;
+        const o = outcome(sig, bars, tcfg);
+        await setStatus(sig, o.status, o.at);
+      }
+      lastClose[key] = close;
+    }
+    if (errors.length) throw new Error(errors.join(' | '));
+  }
+
+  // ---- every few seconds: live price → TP/SL the moment they are hit, and "price setup zone mein" alerts
+  async function scanPrices(now) {
+    const names = cfg.symbols.map(x => x.resolved || x.name);
+    const res = await ask('/api/ticks?symbols=' + encodeURIComponent(names.join(',')));
+    if (res.status !== 200) return;
+    const ticks = JSON.parse(res.body).ticks || {};
+    for (const sc of cfg.symbols) {
+      const t = ticks[sc.resolved || sc.name]; if (!t || !t.bid) continue;
+      live.prices[sc.name] = { bid: t.bid, ask: t.ask, at: now };
+      for (const sig of st.signals) {
+        if (sig.sym !== sc.name || FINAL.has(sig.status) || sig.time > now) continue;
+        const sell = sig.dir === 'SELL', px = sell ? t.ask : t.bid;   // a sell is closed at the ask, a buy at the bid
+        if (sig.status === 'open') {
+          if (sell ? px >= sig.sl : px <= sig.sl) await setStatus(sig, 'SL', now, 'live price');
+          else if (sell ? px <= sig.tp1 : px >= sig.tp1) await setStatus(sig, 'tp1', now, 'live price');
+        } else if (sig.status === 'tp1') {
+          if (sell ? px <= sig.tp2 : px >= sig.tp2) await setStatus(sig, 'TP2', now, 'live price');
+          else if (sell ? px >= sig.entry : px <= sig.entry) await setStatus(sig, 'TP1', now, 'live price');
         }
       }
-      st.seen = st.seen.slice(-500); st.signals = st.signals.slice(-1000);
-      live.pending = pending; live.updated = now; live.error = ''; lastClose = close; save();
-    } catch (e) { live.error = String(e.message || e); }
-    finally { busy = false; }
+      if (!cfg.notifyZone) continue;
+      for (const tf of cfg.tfs) for (const p of live.pending[sc.name + tf] || []) {
+        const zoneKey = `zone-${p.sym}-${p.dir}-${Math.round(p.level / (sc.pip * 20))}`;
+        if (p.touched || seen(zoneKey) || t.bid < p.lo || t.bid > p.hi) continue;
+        mark(zoneKey); save();
+        await broadcast(`⚡ <b>${p.label}</b> price ${fmtPx(t.bid, sc.digits)} ab ${p.dir} setup ke zone mein hai (level ${fmtPx(p.level, sc.digits)}, ${p.tf}). Confirmation candle ka wait — signal candle band hote hi aayega.`);
+      }
+    }
+  }
+
+  let busy = false;
+  async function loop() {
+    if (busy || !cfg.enabled || !online()) return; busy = true;
+    const now = Math.floor(Date.now() / 1000);
+    let err = '';
+    try { await scanPrices(now); } catch (e) { err = 'price: ' + (e.message || e); }
+    try { await scanCandles(now); } catch (e) { err = (err ? err + ' | ' : '') + (e.message || e); }
+    live.updated = now; live.error = err; save(); busy = false;
   }
 
   if (!cfg.telegram.token) console.log('scanner: no Telegram token yet (scanner.json → telegram.token) — signals only in the apps');
-  setInterval(scan, cfg.pollSec * 1000); setTimeout(scan, 3000);
+  setInterval(loop, cfg.pollSec * 1000); setTimeout(loop, 3000);
   telegramLoop();
+  // past setups of all timeframes, one per move (same symbol and direction within the cooldown counts once)
+  function history() {
+    const all = Object.values(live.history).flat().sort((a, b) => a.time - b.time), out = [];
+    for (const x of all) if (!out.some(y => y.sym === x.sym && y.dir === x.dir && Math.abs(y.time - x.time) < cfg.cooldownMin * 60)) out.push(x);
+    return out;
+  }
   return {
-    publicState: () => ({
+    publicState: (withHistory) => ({
+      ...(withHistory ? (() => { const h = history(); return { history: h, historyStats: statsOf(h) }; })() : {}),
       ok: true, enabled: cfg.enabled, telegram: !!cfg.telegram.token, subscribers: chats().length, updated: live.updated, error: live.error, since: st.since,
-      tf: cfg.tf, symbols: cfg.symbols.map(x => ({ name: x.name, resolved: x.resolved || x.name, label: x.label, digits: x.digits })),
-      stats: statsOf(st.signals), pending: live.pending, signals: st.signals.slice(-60).reverse(),
+      tf: cfg.tfs.join(' · '), prices: live.prices, symbols: cfg.symbols.map(x => ({ name: x.name, resolved: x.resolved || x.name, label: x.label, digits: x.digits })),
+      stats: statsOf(st.signals), pending: Object.values(live.pending).flat(), signals: st.signals.slice(-60).reverse(),
     }),
   };
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-module.exports = { start, replay, outcome, statsOf, liquidityLevels, signalText, DEFAULTS };
+module.exports = { start, replay, outcome, statsOf, liquidityLevels, signalText, DEFAULTS, SYMBOLS };

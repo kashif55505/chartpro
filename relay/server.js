@@ -83,7 +83,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- app side (read-only chart data)
-    if (path === '/api/signals' && req.method === 'GET') return send(res, 200, scanner ? scanner.publicState() : { ok: false, error: 'Signal scanner is not installed on the relay' });
+    if (path === '/api/signals' && req.method === 'GET') return send(res, 200, scanner ? scanner.publicState(u.searchParams.get('history') === '1') : { ok: false, error: 'Signal scanner is not installed on the relay' });
     if (path === '/' || path === '/health') return send(res, 200, { ok: true, agent: agentOnline(), mt5: agentInfo && agentInfo.connected, server: agentInfo && agentInfo.server, version: 1 });
     if (req.method !== 'GET' || !ALLOWED.has(path)) return send(res, 404, { error: 'not found' });
     if (!agentOnline() && path !== '/api/status') return send(res, 503, { error: 'Data agent is offline (MT5 computer is off or ChartPro Agent is not running)' });

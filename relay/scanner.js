@@ -23,7 +23,7 @@ const DEFAULTS = {
   enabled: true,
   tf: '5m',
   bars: 800,                 // candles read per scan (800 × 5m ≈ 2.8 days)
-  pollSec: 15,
+  pollSec: 15,               // how often to check whether a new candle has closed (data is read once per candle)
   pivot: 3,                  // a swing high/low is the extreme of 3 candles on each side
   strongBody: 1.0,           // breakout candle body ≥ this × average body of the last 20 candles
   armBars: 24,               // how long to wait for the pullback (24 × 5m = 2 hours)
@@ -303,11 +303,14 @@ function start({ ask, online, dir }) {
     throw new Error(`${sc.name}: ${String(last).slice(0, 120)}`);
   }
 
-  let busy = false;
+  // Light on MT5 / XM: candles are read only once per closed candle (2 small reads every 5 minutes),
+  // a few seconds after the close. Read-only: the agent never trades and never shares the login.
+  let busy = false, lastClose = 0;
   async function scan() {
-    if (busy || !cfg.enabled || !online()) return; busy = true;
+    const tfSec = TF_SEC[cfg.tf] || 300, close = Math.floor((Date.now() / 1000 - 5) / tfSec) * tfSec;
+    if (busy || !cfg.enabled || !online() || close === lastClose) return; busy = true;
     try {
-      const now = Math.floor(Date.now() / 1000), tfSec = TF_SEC[cfg.tf] || 300, pending = [];
+      const now = Math.floor(Date.now() / 1000), pending = [];
       for (const sc of cfg.symbols) {
         let bars = await candles(sc);
         bars = bars.filter((b, i) => b.time + tfSec <= now && (!i || b.time > bars[i - 1].time));   // closed candles only
@@ -334,7 +337,7 @@ function start({ ask, online, dir }) {
         }
       }
       st.seen = st.seen.slice(-500); st.signals = st.signals.slice(-1000);
-      live.pending = pending; live.updated = now; live.error = ''; save();
+      live.pending = pending; live.updated = now; live.error = ''; lastClose = close; save();
     } catch (e) { live.error = String(e.message || e); }
     finally { busy = false; }
   }

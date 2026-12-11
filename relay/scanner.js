@@ -256,7 +256,7 @@ function start({ ask, online, dir }) {
   let st = { since: Math.floor(Date.now() / 1000), chats: [], signals: [], seen: [], tgOffset: 0 };
   try { if (fs.existsSync(stateFile)) st = { ...st, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch (e) {}
   const save = () => { try { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(st)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { console.log('scanner: could not save', e.message); } };
-  const live = { pending: {}, updated: 0, error: '', prices: {} };
+  const live = { pending: {}, history: {}, updated: 0, error: '', prices: {} };
   const chats = () => [...new Set([...(cfg.telegram.chats || []).map(String), ...st.chats.map(String)])];
   const scOf = name => cfg.symbols.find(x => x.name === name);
   const seen = id => st.seen.includes(id), mark = id => { st.seen.push(id); if (st.seen.length > 800) st.seen = st.seen.slice(-800); };
@@ -328,6 +328,8 @@ function start({ ask, online, dir }) {
       if (bars.length < 100) continue;
       const tcfg = { ...cfg, tf }, res = replay(bars, sc, tcfg);
       live.pending[key] = res.pending;
+      // every setup the rules found in the candles we hold (≈2-3 days), with its result: shown on the charts as ✓ / ✗
+      live.history[key] = res.signals.map(x => { const o = outcome(x, bars, tcfg); return { ...x, status: o.status, statusAt: o.at }; });
       const fresh = x => x.time >= now - 3 * tfSec && x.time >= st.since;
       for (const su of res.setups) if ((cfg.notifySetups || []).includes(tf) && fresh(su) && !seen(su.id)) {
         mark(su.id);
@@ -393,8 +395,15 @@ function start({ ask, online, dir }) {
   if (!cfg.telegram.token) console.log('scanner: no Telegram token yet (scanner.json → telegram.token) — signals only in the apps');
   setInterval(loop, cfg.pollSec * 1000); setTimeout(loop, 3000);
   telegramLoop();
+  // past setups of all timeframes, one per move (same symbol and direction within the cooldown counts once)
+  function history() {
+    const all = Object.values(live.history).flat().sort((a, b) => a.time - b.time), out = [];
+    for (const x of all) if (!out.some(y => y.sym === x.sym && y.dir === x.dir && Math.abs(y.time - x.time) < cfg.cooldownMin * 60)) out.push(x);
+    return out;
+  }
   return {
-    publicState: () => ({
+    publicState: (withHistory) => ({
+      ...(withHistory ? (() => { const h = history(); return { history: h, historyStats: statsOf(h) }; })() : {}),
       ok: true, enabled: cfg.enabled, telegram: !!cfg.telegram.token, subscribers: chats().length, updated: live.updated, error: live.error, since: st.since,
       tf: cfg.tfs.join(' · '), prices: live.prices, symbols: cfg.symbols.map(x => ({ name: x.name, resolved: x.resolved || x.name, label: x.label, digits: x.digits })),
       stats: statsOf(st.signals), pending: Object.values(live.pending).flat(), signals: st.signals.slice(-60).reverse(),

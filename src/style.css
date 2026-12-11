@@ -290,3 +290,4 @@ body[data-ink] #chartArea,body[data-ink] #chartArea canvas{cursor:crosshair!impo
 .sgp{margin-top:4px;font-variant-numeric:tabular-nums;line-height:1.5}.sgp small{color:var(--mut)}
 .sgm{margin-top:2px;font-size:11px;color:var(--mut)}
 .sgnote{padding:10px 14px 16px;font-size:11px;color:var(--mut)}
+.sgpx{float:right;color:var(--tx);font-weight:500;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}

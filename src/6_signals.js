@@ -1,5 +1,5 @@
 // ------------------------------------------------------------------ Signals: Ma'am's strategy, scanned 24/7 on the VPS relay
-// The relay (relay/scanner.js) checks XM Gold and BTC 5m candles all the time and sends Telegram messages.
+// The relay (relay/scanner.js) checks XM Gold and BTC every 5 seconds (1m, 3m and 5m rules) and sends Telegram messages.
 // This panel shows the same signals, the pending setups and the win ratio of each asset separately.
 const SG = { data: null, seen: new Set(store.get('sgSeen', [])), first: true };
 const SG_STATUS = { open: ['Open', 'op'], tp1: ['TP1 ✓ chal rahi', 'w'], TP1: ['TP1 ✓', 'w'], TP2: ['TP2 ✓', 'w'], SL: ['SL ✗', 'l'], expired: ['Expired', 'op'] };
@@ -35,15 +35,16 @@ function renderSignals() {
   if (!d.ok) { $('#sgStats').innerHTML = ''; el.innerHTML = `<div class="empty">${esc(d.error || 'Loading…')}</div>`; return; }
   $('#sgStats').innerHTML = (d.symbols || []).map(s => {
     const o = (d.stats || {})[s.name];
-    return `<div class="sgc"><div class="sgcl">${esc(s.label)}</div>${o ? `<div class="sgwr">${o.winRate == null ? '—' : o.winRate + '%'}<small>win</small></div>
+    const px = (d.prices || {})[s.name];
+    return `<div class="sgc"><div class="sgcl">${esc(s.label)}${px ? ` <span class="sgpx">${esc(sgPx(px.bid, s.name))}</span>` : ''}</div>${o ? `<div class="sgwr">${o.winRate == null ? '—' : o.winRate + '%'}<small>win</small></div>
       <div class="sgcs">${o.wins}W · ${o.losses}L · ${o.open} open</div><div class="sgcs">${o.r >= 0 ? '+' : ''}${o.r}R · ${o.pips >= 0 ? '+' : ''}${o.pips} pips · TP2 ${o.tp2}</div>` : '<div class="sgcs">Abhi koi signal nahi</div>'}</div>`;
   }).join('');
-  const pend = (d.pending || []).map(p => `<div class="sgpend">⏳ <b>${esc(p.label)}</b> ${esc(p.dir)} setup @ ${esc(sgPx(p.level, p.sym))} — ${p.touched ? 'pullback aa gaya, confirmation ka wait' : 'pullback ka wait'}</div>`).join('');
+  const pend = (d.pending || []).map(p => `<div class="sgpend">⏳ <b>${esc(p.label)}</b> ${esc(p.tf || '')} ${esc(p.dir)} setup @ ${esc(sgPx(p.level, p.sym))} — ${p.touched ? 'pullback aa gaya, confirmation ka wait' : 'pullback ka wait'}</div>`).join('');
   const rows = (d.signals || []).map(x => {
     const [st, cl] = SG_STATUS[x.status] || [x.status, 'op'];
     return `<div class="sgi" data-sg="${esc(x.id)}"><div class="sgr"><span class="sgd ${x.dir === 'SELL' ? 's' : 'b'}">${esc(x.dir)}</span><b>${esc(x.label)}</b><span class="grow"></span><span class="sgs ${cl}">${esc(st)}</span></div>
       <div class="sgp">Entry <b>${esc(sgPx(x.entry, x.sym))}</b> · SL ${esc(sgPx(x.sl, x.sym))} <small>(${x.slPips} pips)</small><br>TP1 ${esc(sgPx(x.tp1, x.sym))} · TP2 ${esc(sgPx(x.tp2, x.sym))} <small>(1:${x.rr2})</small></div>
-      <div class="sgm">${esc(x.setup)} · ${esc(x.session || '')} · ${esc(sgTime(x.time))}</div></div>`;
+      <div class="sgm">${esc(x.tf)} · ${esc(x.setup)} · ${esc(x.session || '')} · ${esc(sgTime(x.time))}</div></div>`;
   }).join('');
   el.innerHTML = pend + (rows || '<div class="empty">Abhi koi signal nahi aaya. Setup bante hi yahan aur Telegram par aayega.</div>') +
     '<div class="sgnote">Strategy rules se auto signals. Financial advice nahi, trade ka faisla aapka. Win ratio: TP1 (1:1) = win, SL = loss.</div>';
@@ -56,4 +57,4 @@ async function showSignal(id) {
   line(x.entry, '#2962ff', 'Entry', 0); line(x.sl, '#f23645', 'SL'); line(x.tp1, '#089981', 'TP1'); line(x.tp2, '#089981', 'TP2');
 }
 $('#sgList').addEventListener('click', e => { const r = e.target.closest('[data-sg]'); if (r) showSignal(r.dataset.sg); });
-setTimeout(pollSignals, 2500); setInterval(pollSignals, 15000);
+setTimeout(pollSignals, 2500); setInterval(pollSignals, 5000);

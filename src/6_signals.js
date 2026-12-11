@@ -21,7 +21,7 @@ async function pollSignals() {
     SG.seen.add(k); if (!SG.first) notifySignal(x);
   }
   if (list.length) store.set('sgSeen', [...SG.seen].slice(-400));
-  SG.first = false; renderSignals();
+  SG.first = false; renderSignals(); draw();
 }
 function notifySignal(x) {
   const head = x.status === 'open' ? `${x.dir} ${x.label} @ ${sgPx(x.entry, x.sym)}` : `${SG_STATUS[x.status] ? SG_STATUS[x.status][0] : x.status} · ${x.dir} ${x.label}`;
@@ -51,10 +51,47 @@ function renderSignals() {
 }
 async function showSignal(id) {
   const x = ((SG.data && SG.data.signals) || []).find(s => s.id === id); if (!x) return;
-  await loadSymbol('MT:' + sgSym(x.sym).resolved, x.tf);
-  if (!main || S.symbol !== 'MT:' + sgSym(x.sym).resolved) return;
-  const line = (price, color, title, style = 2) => main.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title });
-  line(x.entry, '#2962ff', 'Entry', 0); line(x.sl, '#f23645', 'SL'); line(x.tp1, '#089981', 'TP1'); line(x.tp2, '#089981', 'TP2');
+  const sym = 'MT:' + sgSym(x.sym).resolved;
+  if (S.symbol !== sym || S.tf !== x.tf) await loadSymbol(sym, x.tf);
+  if (S.bars.length) { const l = t2l(x.time); ts.setVisibleLogicalRange({ from: l - 80, to: l + 40 }); }
+  draw();
 }
+
+// ---- the signals' trades on the chart, like TradingView's Long / Short position:
+// green zone up to TP2 with the TP1 line, red zone down to SL. Running trades reach to the right edge.
+const SG_DONE = { TP1: ['TP1 ✓', '#089981'], TP2: ['TP2 ✓', '#089981'], SL: ['SL ✗', '#f23645'], expired: ['Expired', '#787b86'] };
+function drawSignalPositions() {
+  const d = SG.data; if (!d || !d.signals || src(S.symbol) !== 'MT' || !S.bars.length) return;
+  const sym = (d.symbols || []).find(x => x.resolved === tick(S.symbol) || x.name === tick(S.symbol)); if (!sym) return;
+  const now = Date.now() / 1000, lastX = t2x(S.bars[S.bars.length - 1].time);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, G.PW, G.PH); ctx.clip();
+  for (const x of [...d.signals].reverse()) {
+    if (x.sym !== sym.name) continue;
+    const active = x.status === 'open' || x.status === 'tp1';
+    if (!active && now - x.time > 3 * 86400) continue;            // closed trades stay visible for 3 days
+    const xs = t2x(x.time); if (xs == null) continue;
+    const xe = active ? Math.max(xs + 90, (lastX == null ? xs : lastX) + 110) : Math.max(xs + 40, t2x(x.statusAt || x.time) || xs + 40);
+    if (xe < 0 || xs > G.PW) continue;
+    const ye = p2y(x.entry), ys = p2y(x.sl), y1 = p2y(x.tp1), y2 = p2y(x.tp2); if ([ye, ys, y1, y2].some(v => v == null)) continue;
+    const w = xe - xs, a = active ? 1 : .45;
+    ctx.globalAlpha = a; ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(8,153,129,.16)'; ctx.fillRect(xs, Math.min(ye, y2), w, Math.abs(y2 - ye));
+    ctx.fillStyle = 'rgba(8,153,129,.14)'; ctx.fillRect(xs, Math.min(ye, y1), w, Math.abs(y1 - ye));
+    ctx.fillStyle = 'rgba(242,54,69,.18)'; ctx.fillRect(xs, Math.min(ye, ys), w, Math.abs(ys - ye));
+    ctx.lineWidth = 1; ctx.strokeStyle = '#2962ff'; line([xs, ye, xe, ye]);
+    ctx.strokeStyle = '#089981'; ctx.setLineDash([4, 3]); line([xs, y1, xe, y1]); ctx.setLineDash([]); line([xs, y2, xe, y2]);
+    ctx.strokeStyle = '#f23645'; line([xs, ys, xe, ys]);
+    const inside = xe + 95 > G.PW, lx = inside ? Math.min(xe, G.PW) - 4 : xe + 4, al = inside ? 'right' : 'left', f = v => sgPx(v, x.sym);   // labels inside the box when it reaches the price axis
+    box(lx, y2, `TP2 ${f(x.tp2)}`, '#089981', '#fff', al, 'middle', 5, 11);
+    box(lx, y1, `TP1 ${f(x.tp1)}`, '#089981', '#fff', al, 'middle', 5, 11);
+    box(lx, ys, `SL ${f(x.sl)}`, '#f23645', '#fff', al, 'middle', 5, 11);
+    box(xs + 3, ye, `${x.dir} ${f(x.entry)} · ${x.tf}`, x.dir === 'SELL' ? '#f23645' : '#089981', '#fff', 'left', x.dir === 'SELL' ? 'top' : 'bottom', 5, 11);
+    const done = SG_DONE[x.status], run = x.status === 'tp1' ? ['TP1 ✓ chal rahi · SL entry pe', '#089981'] : x.status === 'open' ? ['Active', '#2962ff'] : null, tag = done || run;
+    if (tag) box(xs + 3, Math.min(ye, ys, y1, y2) - (inside ? 13 : 3), tag[0], tag[1], '#fff', 'left', 'bottom', 5, 11);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+{ const prev = drawExtra; drawExtra = () => { prev(); if (!D.hidePos) drawSignalPositions(); }; }
 $('#sgList').addEventListener('click', e => { const r = e.target.closest('[data-sg]'); if (r) showSignal(r.dataset.sg); });
 setTimeout(pollSignals, 2500); setInterval(pollSignals, 5000);

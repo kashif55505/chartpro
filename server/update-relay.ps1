@@ -8,11 +8,14 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $dir = 'C:\GurleenTrader\relay'
 if (-not (Test-Path $dir)) { throw "Relay folder $dir not found - run vps-setup.ps1 first" }
-$raw = 'https://raw.githubusercontent.com/kashif55505/chartpro/main/relay'
+$branch = if ($env:GT_BRANCH) { $env:GT_BRANCH } else { 'main' }   # e.g. $env:GT_BRANCH='signals-scanner' to install before the merge
+$raw = "https://raw.githubusercontent.com/kashif55505/chartpro/$branch/relay"
 foreach ($f in 'server.js', 'scanner.js') { Invoke-WebRequest "$raw/$f" -OutFile "$dir\$f" -UseBasicParsing; "Downloaded $f" }
 
 $cfg = "$dir\scanner.json"
-if (-not (Test-Path $cfg)) {
+$hasToken = $false
+if (Test-Path $cfg) { try { $hasToken = [bool]((Get-Content $cfg -Raw | ConvertFrom-Json).telegram.token) } catch {} }
+if (-not $hasToken) {
   $tok = Read-Host 'Telegram bot token (BotFather se). Abhi nahi hai to Enter dabayen'
   $code = Read-Host 'Private code (doosre log /start CODE se hi judenge). Khali chhorein to sirf pehla /start wala judega'
   @{ telegram = @{ token = $tok.Trim(); code = $code.Trim(); chats = @() } } | ConvertTo-Json -Depth 5 | Set-Content $cfg -Encoding ASCII

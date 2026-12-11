@@ -17,6 +17,7 @@ if (-not (Test-Path "$base\node\node.exe")) {
 
 # 2) relay
 Invoke-WebRequest 'https://raw.githubusercontent.com/kashif55505/chartpro/main/relay/server.js' -OutFile "$base\relay\server.js" -UseBasicParsing
+Invoke-WebRequest 'https://raw.githubusercontent.com/kashif55505/chartpro/main/relay/scanner.js' -OutFile "$base\relay\scanner.js" -UseBasicParsing
 $keyFile = "$base\agent.key"
 if (-not (Test-Path $keyFile)) { ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')) | Set-Content $keyFile -NoNewline }
 $key = (Get-Content $keyFile -Raw).Trim()

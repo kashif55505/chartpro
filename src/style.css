@@ -272,3 +272,21 @@ body[data-ink] #chartArea,body[data-ink] #chartArea canvas{cursor:crosshair!impo
 .kzb .kzh{font-size:11px;color:var(--mut);margin-top:10px}.kzb .kzr input:not([type=checkbox]),.kzb .kzr select{width:100%;min-width:0;height:30px}
 
 .fiblv.off input[type=number]{background:var(--hov);color:var(--mut)}.fiblv.off .swb{opacity:.55}
+
+/* signals panel */
+.sgst{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:2px;padding-right:6px}
+#sgStats{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-bottom:1px solid var(--bd)}
+.sgc{border:1px solid var(--bd);border-radius:6px;padding:8px 10px}
+.sgcl{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.3px}
+.sgwr{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.sgwr small{font-size:11px;font-weight:400;color:var(--mut);margin-left:4px}
+.sgcs{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+#sgList{flex:1;overflow-y:auto}
+.sgpend{padding:8px 14px;font-size:12px;background:var(--acbg);border-bottom:1px solid var(--bd)}
+.sgi{padding:8px 14px;border-bottom:1px solid var(--bd);cursor:pointer;font-size:13px}
+.sgi:hover{background:var(--hov)}
+.sgr{display:flex;align-items:center;gap:8px}
+.sgd{font-size:11px;font-weight:700;color:#fff;border-radius:3px;padding:1px 6px}.sgd.s{background:#f23645}.sgd.b{background:#089981}
+.sgs{font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;background:var(--hov);color:var(--mut)}.sgs.w{background:rgba(8,153,129,.15);color:#089981}.sgs.l{background:rgba(242,54,69,.15);color:#f23645}
+.sgp{margin-top:4px;font-variant-numeric:tabular-nums;line-height:1.5}.sgp small{color:var(--mut)}
+.sgm{margin-top:2px;font-size:11px;color:var(--mut)}
+.sgnote{padding:10px 14px 16px;font-size:11px;color:var(--mut)}

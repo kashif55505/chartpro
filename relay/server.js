@@ -8,6 +8,7 @@
 // Environment:
 //   PORT       set by the host (Botkeep assigns one)
 //   AGENT_KEY  long random secret; the same value is entered once in ChartPro Agent
+//   TELEGRAM_TOKEN  (optional) Telegram bot token for signal notifications; or put it in scanner.json
 'use strict';
 const http = require('http');
 const { URL } = require('url');
@@ -82,6 +83,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- app side (read-only chart data)
+    if (path === '/api/signals' && req.method === 'GET') return send(res, 200, scanner ? scanner.publicState() : { ok: false, error: 'Signal scanner is not installed on the relay' });
     if (path === '/' || path === '/health') return send(res, 200, { ok: true, agent: agentOnline(), mt5: agentInfo && agentInfo.connected, server: agentInfo && agentInfo.server, version: 1 });
     if (req.method !== 'GET' || !ALLOWED.has(path)) return send(res, 404, { error: 'not found' });
     if (!agentOnline() && path !== '/api/status') return send(res, 503, { error: 'Data agent is offline (MT5 computer is off or ChartPro Agent is not running)' });
@@ -99,3 +101,8 @@ const server = http.createServer(async (req, res) => {
 setInterval(() => { const now = Date.now(); for (const [k, v] of cache) if (v.until < now) cache.delete(k); }, 60e3);
 server.keepAliveTimeout = 30e3; server.headersTimeout = 35e3;
 server.listen(PORT, () => console.log(`ChartPro relay listening on ${PORT}${AGENT_KEY ? '' : '  (WARNING: AGENT_KEY not set — agent cannot connect)'}`));
+
+// ---- signal scanner (scanner.js next to this file): Ma'am's strategy on XM candles, 24/7, Telegram + /api/signals
+let scanner = null;
+try { scanner = require('./scanner').start({ ask, online: agentOnline, dir: __dirname }); console.log('Signal scanner running'); }
+catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.log('Signal scanner failed to start:', e.message); }

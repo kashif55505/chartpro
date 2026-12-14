@@ -166,20 +166,21 @@ function replay(bars, sc, cfg) {
       if (cfg.skipHoursUTC.includes(hour)) { why('Sydney / rollover ka waqt'); continue; }
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
       // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
-      // SL = beyond the LAST swing high (sell) / swing low (buy) — the latest lower high / higher low.
-      // If that swing is too close (< minSlPips), the one before it; if the price went past it since, that extreme counts.
-      const entry = C[k], buf = sc.slBufPips * pip, P = x => Math.round(x / pip);
-      const sw = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
-      let pick = null, tried = [];
-      for (let q = sw.length - 1; q >= 0 && !pick; q--) {
-        let a = sw[q].price; for (let j = sw[q].i; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]);
-        const sl0 = sell ? a + buf : a - buf, pp = Math.abs(sl0 - entry) / pip;
-        if (pp < sc.minSlPips) continue;                                   // too close: take the swing before it
-        tried.push(P(pp));
-        if (pp <= sc.maxSlPips) pick = { sl: sl0, from: `last swing ${sell ? 'high' : 'low'} ${r(a)}`, at: T[sw[q].i] };
+      // SL = beyond the LAST swing high (sell) / swing low (buy): the lower high / higher low the pullback just made.
+      // If that one is too close (< minSlPips), the confirmed swing before it.
+      const entry = C[k], buf = sc.slBufPips * pip;
+      const swings = [];
+      if (isFinite(arm.ext)) swings.push({ px: arm.ext, at: null, name: sell ? 'lower high' : 'higher low' });
+      const conf = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
+      for (let q = conf.length - 1; q >= 0; q--) { let a = conf[q].price; for (let j = conf[q].i; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]); swings.push({ px: a, at: T[conf[q].i], name: sell ? 'swing high' : 'swing low' }); }
+      let pick = null, tooBig = null;
+      for (const w of swings) {
+        const sl0 = sell ? w.px + buf : w.px - buf, pp = Math.abs(sl0 - entry) / pip;
+        if (!(sell ? sl0 > entry : sl0 < entry) || pp < sc.minSlPips) continue;   // too close: the swing before it
+        if (pp <= sc.maxSlPips) pick = { sl: sl0, from: `last ${w.name} ${r(w.px)}`, at: w.at }; else tooBig = Math.round(pp);
         break;
       }
-      if (!pick) { why(tried.length ? `Last swing ${sell ? 'high' : 'low'} pe SL ${tried[0]} pips banta hai — limit ${sc.maxSlPips} se bara` : `SL ke liye koi swing ${sell ? 'high' : 'low'} nahi mila`); continue; }
+      if (!pick) { why(tooBig ? `Last swing ${sell ? 'high' : 'low'} pe SL ${tooBig} pips banta hai — limit ${sc.maxSlPips} se bara` : `SL ke liye koi swing ${sell ? 'high' : 'low'} nahi mila`); continue; }
       const sl = pick.sl, risk = Math.abs(sl - entry), slPips = risk / pip;
       const tp1 = sell ? entry - risk : entry + risk;
       const cand = (sell ? lows : highs).filter(x => !x.swept && x.i + p <= k && (sell ? x.price < tp1 : x.price > tp1));

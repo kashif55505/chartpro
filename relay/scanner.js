@@ -100,15 +100,23 @@ function trendOf(highs, lows) {
 // every signal, setup and skipped trigger that Ma'am's rules give.
 function replay(bars, sc, cfg) {
   const s = series(bars), { n, H, L, O, C, T } = s, p = cfg.pivot, pip = sc.pip, tfSec = TF_SEC[cfg.tf] || 300, armBars = Math.max(6, Math.round(cfg.armMin * 60 / tfSec));
-  const highs = [], lows = [], arms = [], breakouts = [], signals = [], setups = [], skipped = [];
+  const highs = [], lows = [], arms = [], breakouts = [], signals = [], setups = [], skipped = [], dropped = [];
   const mp = Math.max(p + 1, Math.round((cfg.structureMin || 120) * 60 / tfSec)), majorHighs = [], majorLows = [];   // structure swings
   const lastSig = { BUY: -Infinity, SELL: -Infinity };
   const r = x => +x.toFixed(sc.digits);
   const start = Math.max(30, 2 * p + 1);
   const newArm = (k, dir, type, level, extra = {}) => {
     const a = s.atr[k] || pip * 10, arm = { id: `${sc.name}-${cfg.tf}-${T[k]}-${dir}-${type}`, k, time: T[k] + tfSec, dir, type, level, tol: Math.max(a * 0.25, pip * 5), touched: false, trough: dir === 'SELL' ? L[k] : H[k], ext: dir === 'SELL' ? -Infinity : Infinity, ...extra };
-    for (const x of [...arms]) if (x.dir === dir) arms.splice(arms.indexOf(x), 1);   // newest setup per direction wins
-    arms.push(arm); setups.push({ id: arm.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir, type, level: r(level), time: arm.time });
+    // which named liquidity sits at the broken swing (PDH/PDL, Asia/London/NY high/low)
+    const sw = extra.swingPrice != null ? extra.swingPrice : level, liqTol = Math.max(a * 0.5, pip * 15);
+    const liq = liquidityLevels(s, Math.max(0, (extra.swingI != null ? extra.swingI : k) - 1), cfg).concat(liquidityLevels(s, k, cfg))
+      .filter(lv => Math.abs(lv.price - sw) <= liqTol).map(lv => `${lv.name} ${r(lv.price)}`);
+    arm.liq = [...new Set(liq)];
+    for (const x of [...arms]) if (x.dir === dir) { arms.splice(arms.indexOf(x), 1); dropped.push({ id: x.id, sym: sc.name, dir: x.dir, time: T[k] + tfSec, reason: 'Nayi setup ne jagah le li' , quiet: true }); }
+    arms.push(arm);
+    setups.push({ id: arm.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir, type, level: r(level), lo: r(level - arm.tol), hi: r(level + arm.tol), time: arm.time,
+      swing: extra.swingPrice != null ? r(extra.swingPrice) : null, swingTime: extra.swingI != null ? T[extra.swingI] : null, breakTime: T[k], breakClose: r(C[k]),
+      breakHigh: r(H[k]), breakLow: r(L[k]), liq: arm.liq, expires: T[k] + tfSec + armBars * tfSec, trend: trendOf(highs, lows) });
   };
   for (let k = 0; k < n; k++) {
     // a swing at i is only known p candles later
@@ -142,32 +150,36 @@ function replay(bars, sc, cfg) {
     // 1) setups waiting for their pullback
     for (const arm of [...arms]) {
       const sell = arm.dir === 'SELL', drop = () => arms.splice(arms.indexOf(arm), 1);
-      if (k - arm.k > armBars) { drop(); continue; }
+      if (k - arm.k > armBars) { drop(); dropped.push({ id: arm.id, sym: sc.name, dir: arm.dir, time: T[k] + tfSec, reason: `${Math.round(cfg.armMin / 60 * 10) / 10} ghante mein pullback nahi aaya — setup khatam` }); continue; }
       // the pullback's extreme counts from the lowest point after the break (sell) / highest (buy)
       if (sell) { if (L[k] < arm.trough) { arm.trough = L[k]; arm.ext = H[k]; } else arm.ext = Math.max(arm.ext, H[k]); }
       else { if (H[k] > arm.trough) { arm.trough = H[k]; arm.ext = L[k]; } else arm.ext = Math.min(arm.ext, L[k]); }
-      if (sell ? C[k] > arm.level + arm.tol : C[k] < arm.level - arm.tol) { drop(); continue; }   // closed back through the level: setup failed
+      if (sell ? C[k] > arm.level + arm.tol : C[k] < arm.level - arm.tol) { drop(); dropped.push({ id: arm.id, sym: sc.name, dir: arm.dir, time: T[k] + tfSec, reason: `Candle ${r(C[k])} pe level ke ${sell ? 'upar' : 'neeche'} band hui — setup fail` }); continue; }   // closed back through the level: setup failed
       if (!arm.touched && (sell ? H[k] >= arm.level - arm.tol : L[k] <= arm.level + arm.tol)) arm.touched = true;
       if (!arm.touched) continue;
       const trig = sell ? C[k] < O[k] && C[k] < L[k - 1] : C[k] > O[k] && C[k] > H[k - 1];
       if (!trig) continue;
       drop();
-      const why = msg => skipped.push({ id: arm.id, sym: sc.name, dir: arm.dir, time: T[k] + tfSec, reason: msg });
+      const why = msg => skipped.push({ id: arm.id, sym: sc.name, dir: arm.dir, time: T[k] + tfSec, level: r(arm.level), price: r(C[k]), reason: msg });
       if (sell ? C[k] < arm.level - cfg.maxChaseAtr * atr : C[k] > arm.level + cfg.maxChaseAtr * atr) { why('Price level se door nikal gayi (peechha nahi karna)'); continue; }
       const hour = Math.floor(T[k] / 3600) % 24;
       if (cfg.skipHoursUTC.includes(hour)) { why('Sydney / rollover ka waqt'); continue; }
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
       // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
-      let anchor = arm.ext;
+      const entry = C[k], buf = sc.slBufPips * pip, cands = [];
       if (cfg.slMode !== 'pullback') {
         const list = sell ? majorHighs : majorLows, from = list.length ? list[list.length - 1] : Math.max(0, k - 2 * mp);
-        anchor = sell ? -Infinity : Infinity;
-        for (let j = from; j <= k; j++) anchor = sell ? Math.max(anchor, H[j]) : Math.min(anchor, L[j]);
+        let a = sell ? -Infinity : Infinity; for (let j = from; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]);
+        cands.push({ px: a, from: sell ? 'structure ka swing high' : 'structure ka swing low' });
+        // in a strong trend the structure swing is far away: then the last lower high (sell) / higher low (buy)
+        const sw = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
+        if (sw.length) { const last = sw[sw.length - 1]; let a2 = last.price; for (let j = last.i; j <= k; j++) a2 = sell ? Math.max(a2, H[j]) : Math.min(a2, L[j]); cands.push({ px: a2, from: sell ? 'last lower high' : 'last higher low' }); }
       }
-      const entry = C[k], buf = sc.slBufPips * pip, sl = sell ? anchor + buf : anchor - buf, risk = Math.abs(sl - entry), slPips = risk / pip;
-      if (!(risk > 0)) continue;
-      if (slPips > sc.maxSlPips) { why(`SL ${Math.round(slPips)} pips, ${sc.maxSlPips} se bara`); continue; }
-      if (slPips < sc.minSlPips) { why(`SL ${Math.round(slPips)} pips, bohat chhota`); continue; }
+      cands.push({ px: arm.ext, from: sell ? 'pullback ka high' : 'pullback ka low' });
+      let pick = null, tried = [];
+      for (const c of cands) { if (!isFinite(c.px)) continue; const sl0 = sell ? c.px + buf : c.px - buf, pp = Math.abs(sl0 - entry) / pip; tried.push(`${c.from} ${Math.round(pp)}`); if ((sell ? sl0 > entry : sl0 < entry) && pp <= sc.maxSlPips && pp >= sc.minSlPips) { pick = { sl: sl0, from: c.from }; break; } }
+      if (!pick) { why(`SL ka koi theek swing nahi mila (pips: ${tried.join(', ')}; limit ${sc.minSlPips}-${sc.maxSlPips})`); continue; }
+      const sl = pick.sl, risk = Math.abs(sl - entry), slPips = risk / pip;
       const tp1 = sell ? entry - risk : entry + risk;
       const cand = (sell ? lows : highs).filter(x => !x.swept && x.i + p <= k && (sell ? x.price < tp1 : x.price > tp1));
       const next = cand.length ? cand.reduce((a, b) => (sell ? b.price > a.price : b.price < a.price) ? b : a) : null;
@@ -176,7 +188,7 @@ function replay(bars, sc, cfg) {
       if (cfg.liquidityFilter) {
         const lo = Math.min(tp1, sl), hi = Math.max(tp1, sl);
         const near = liquidityLevels(s, k, cfg).find(lv => lv.price > lo && lv.price < hi);
-        if (near) { why(`${near.name} ${r(near.price)} ki liquidity qareeb hai, pehle sweep ka wait`); continue; }
+        if (near) { why(`${near.name} ${r(near.price)} ki liquidity TP1 aur SL ke beech hai — pehle sweep ka wait`); continue; }
       }
       lastSig[arm.dir] = T[k];
       const sess = cfg.sessions.find(x => hour >= x.from && hour < x.to);
@@ -185,7 +197,8 @@ function replay(bars, sc, cfg) {
         setup: arm.type === 'FO' ? 'Fakeout (liquidity grab) + pullback' : sell ? 'Breakdown + pullback' : 'Breakout + pullback',
         time: T[k] + tfSec, barTime: T[k], level: r(arm.level),
         entry: r(entry), sl: r(sl), tp1: r(tp1), tp2: r(tp2), tp2From, slPips: Math.round(slPips), rr2: +(Math.abs(tp2 - entry) / risk).toFixed(1),
-        session: sess ? sess.name : '', trend: trendOf(highs, lows),
+        session: sess ? sess.name : '', trend: trendOf(highs, lows), slFrom: pick.from,
+        swing: arm.swingPrice != null ? r(arm.swingPrice) : null, swingTime: arm.swingI != null ? T[arm.swingI] : null, breakTime: T[arm.k], liq: arm.liq,
       });
     }
 
@@ -195,7 +208,7 @@ function replay(bars, sc, cfg) {
       if (bo.up ? C[k] < bo.low : C[k] > bo.high) {
         breakouts.splice(breakouts.indexOf(bo), 1);
         for (const x of [...arms]) if (x.from === bo.k) arms.splice(arms.indexOf(x), 1);   // the breakout setup is dead
-        newArm(k, bo.up ? 'SELL' : 'BUY', 'FO', bo.up ? bo.low : bo.high, { swing: bo.level });
+        newArm(k, bo.up ? 'SELL' : 'BUY', 'FO', bo.up ? bo.low : bo.high, { swing: bo.level, swingPrice: bo.level, swingI: bo.swingI, foFrom: bo.k });
       }
     }
 
@@ -203,19 +216,19 @@ function replay(bars, sc, cfg) {
     const brokeLow = lows.filter(x => !x.broken && x.i + p <= k && k - x.i < 200 && C[k] < x.price);
     brokeLow.forEach(x => { x.broken = true; });
     if (brokeLow.length && strong && C[k] < O[k]) {
-      const lvl = Math.max(...brokeLow.map(x => x.price));
-      newArm(k, 'SELL', 'BD', lvl, { from: k });
-      breakouts.push({ k, up: false, high: H[k], low: L[k], level: lvl });
+      const sw = brokeLow.reduce((a, b) => b.price > a.price ? b : a), lvl = sw.price;
+      newArm(k, 'SELL', 'BD', lvl, { from: k, swingPrice: lvl, swingI: sw.i });
+      breakouts.push({ k, up: false, high: H[k], low: L[k], level: lvl, swingI: sw.i });
     }
     const brokeHigh = highs.filter(x => !x.broken && x.i + p <= k && k - x.i < 200 && C[k] > x.price);
     brokeHigh.forEach(x => { x.broken = true; });
     if (brokeHigh.length && strong && C[k] > O[k]) {
-      const lvl = Math.min(...brokeHigh.map(x => x.price));
-      newArm(k, 'BUY', 'BD', lvl, { from: k });
-      breakouts.push({ k, up: true, high: H[k], low: L[k], level: lvl });
+      const sw = brokeHigh.reduce((a, b) => b.price < a.price ? b : a), lvl = sw.price;
+      newArm(k, 'BUY', 'BD', lvl, { from: k, swingPrice: lvl, swingI: sw.i });
+      breakouts.push({ k, up: true, high: H[k], low: L[k], level: lvl, swingI: sw.i });
     }
   }
-  return { signals, setups, skipped, pending: arms.map(a => ({ id: a.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir: a.dir, type: a.type, level: r(a.level), lo: r(a.level - a.tol), hi: r(a.level + a.tol), time: a.time, touched: a.touched })) };
+  return { signals, setups, skipped, dropped, pending: arms.map(a => ({ id: a.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir: a.dir, type: a.type, level: r(a.level), lo: r(a.level - a.tol), hi: r(a.level + a.tol), time: a.time, touched: a.touched, liq: a.liq, expires: a.time + armBars * tfSec })) };
 }
 
 // what happened to a signal after it was given: open → tp1 (running) → TP2 / TP1 (back to entry) | SL | expired
@@ -255,6 +268,27 @@ function statsOf(list) {
 // ------------------------------------------------------------------ messages
 const fmtPx = (x, d) => (+x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 function when(t, tz) { try { return new Date(t * 1000).toLocaleString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }); } catch (e) { return new Date(t * 1000).toISOString(); } }
+const hhmm = (t, tz) => { try { return new Date(t * 1000).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }); } catch (e) { return new Date(t * 1000).toISOString().slice(11, 16); } };
+const SESS_OF = (t, cfg) => { const h = Math.floor(t / 3600) % 24, x = cfg.sessions.find(q => h >= q.from && h < q.to); return x ? x.name : 'Sydney'; };
+// "what happened" — the reason behind a setup, in plain words
+function basisText(x, sc, cfg) {
+  const d = sc.digits, tz = cfg.displayTz, sell = x.dir === 'SELL', P = v => fmtPx(v, d);
+  const swingWhen = x.swingTime ? ` (${hhmm(x.swingTime, tz)} ka, ${SESS_OF(x.swingTime, cfg)} session)` : '';
+  if (x.type === 'FO') return `${x.tf} candle ne swing ${sell ? 'high' : 'low'} ${P(x.swing)}${swingWhen} ke ${sell ? 'upar' : 'neeche'} break kiya, phir candle body wapas ${P(x.level)} ke ${sell ? 'neeche' : 'upar'} band hui → <b>fakeout / liquidity grab</b>.`;
+  return `${hhmm(x.breakTime, tz)} ki ${x.tf} candle ne body close ${x.breakClose != null ? P(x.breakClose) + ' ' : ''}se swing ${sell ? 'low' : 'high'} ${P(x.swing != null ? x.swing : x.level)}${swingWhen} toda → <b>${sell ? 'support toota (breakdown)' : 'resistance toota (breakout)'}</b>.`;
+}
+function setupText(x, sc, cfg) {
+  const d = sc.digits, tz = cfg.displayTz, sell = x.dir === 'SELL', P = v => fmtPx(v, d), mins = Math.round((x.expires - x.time) / 60);
+  return [
+    `⏳ <b>${x.label}</b> (${x.tf}) — <b>${x.dir}</b> setup ban raha hai. Entry abhi NAHI.`,
+    ``,
+    `Kya hua: ${basisText(x, sc, cfg)}`,
+    `Liquidity: ${x.liq && x.liq.length ? x.liq.join(', ') + (x.type === 'FO' ? ' — yeh liquidity le li gayi' : ' — yeh level toota') : 'is level pe koi session / PDH-PDL liquidity nahi'}`,
+    `Zone: <b>${P(x.lo)} – ${P(x.hi)}</b> (level ${P(x.level)})`,
+    `Wait: price wapas zone tak aaye, phir ${x.tf} candle ${sell ? 'neeche (bearish, pichhli candle ke low ke neeche)' : 'upar (bullish, pichhli candle ke high ke upar)'} band ho — tab signal aayega.`,
+    `Valid: ${hhmm(x.expires, tz)} tak (${mins >= 60 ? Math.round(mins / 6) / 10 + ' ghante' : mins + ' min'}) · Trend: ${x.trend} · ${SESS_OF(x.breakTime, cfg)} session · ${when(x.time, tz)}`,
+  ].join('\n');
+}
 function signalText(x, sc, cfg) {
   const d = sc.digits, sell = x.dir === 'SELL';
   return [
@@ -265,9 +299,12 @@ function signalText(x, sc, cfg) {
     `TP1: ${fmtPx(x.tp1, d)} (1:1)`,
     `TP2: ${fmtPx(x.tp2, d)} (1:${x.rr2}, ${x.tp2From})`,
     ``,
-    `Level: ${fmtPx(x.level, d)} · Trend: ${x.trend} · ${x.session || 'Session'} · ${when(x.time, cfg.displayTz)}`,
+    `Kyun: ${x.breakTime ? basisText(x, sc, cfg) + ' Pullback level ' + fmtPx(x.level, d) + ' tak aaya aur confirmation candle band hui.' : 'Level ' + fmtPx(x.level, d)}`,
+    x.liq && x.liq.length ? `Liquidity: ${x.liq.join(', ')}` : '',
+    x.slFrom ? `SL ${x.slFrom} ke peeche` : '',
+    `Trend: ${x.trend} · ${x.session || 'Session'} · ${when(x.time, cfg.displayTz)}`,
     `<i>Strategy rules se auto signal hai, financial advice nahi. Trade ka faisla aapka.</i>`,
-  ].join('\n');
+  ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i)).join('\n');
 }
 const STATUS_TEXT = { tp1: '✅ TP1 hit — SL entry pe le jayein (CTC)', TP2: '🎯 TP2 hit', TP1: '✅ TP1 ke baad entry pe band (CTC)', SL: '❌ SL hit', expired: '⌛ 24 ghante mein na TP1 na SL — signal khatam' };
 
@@ -359,7 +396,13 @@ function start({ ask, online, dir }) {
       const fresh = x => x.time >= now - 3 * tfSec && x.time >= st.since;
       for (const su of res.setups) if ((cfg.notifySetups || []).includes(tf) && fresh(su) && !seen(su.id)) {
         mark(su.id);
-        await broadcast(`⏳ <b>${su.label}</b> (${tf}) setup ban raha hai: ${su.type === 'FO' ? 'fakeout' : su.dir === 'SELL' ? 'support toota' : 'resistance toota'} @ ${fmtPx(su.level, sc.digits)}. ${su.dir} ke liye pullback ka wait. Entry abhi NAHI.`);
+        await broadcast(setupText(su, sc, cfg));
+      }
+      // a setup we told about that will not become a signal: say why, so nobody waits for nothing
+      for (const x of [...(res.skipped || []), ...(res.dropped || [])]) if (!x.quiet && fresh(x) && seen(x.id) && !seen('end-' + x.id)) {
+        mark('end-' + x.id);
+        const su = res.setups.find(q => q.id === x.id) || {};
+        await broadcast(`❌ <b>${sc.label}</b> (${tf}) ${x.dir} setup${su.level != null ? ' @ ' + fmtPx(su.level, sc.digits) : ''} — <b>signal nahi</b>.\nWajah: ${x.reason}${x.price != null ? `\nPrice: ${fmtPx(x.price, sc.digits)}` : ''}`);
       }
       for (const x of res.signals) if (fresh(x) && !st.signals.some(y => y.id === x.id)) {
         // one move, one signal: skip if the same symbol/direction was signalled on another timeframe a moment ago
@@ -403,7 +446,7 @@ function start({ ask, online, dir }) {
         const zoneKey = `zone-${p.sym}-${p.dir}-${Math.round(p.level / (sc.pip * 20))}`;
         if (p.touched || seen(zoneKey) || t.bid < p.lo || t.bid > p.hi) continue;
         mark(zoneKey); save();
-        await broadcast(`⚡ <b>${p.label}</b> price ${fmtPx(t.bid, sc.digits)} ab ${p.dir} setup ke zone mein hai (level ${fmtPx(p.level, sc.digits)}, ${p.tf}). Confirmation candle ka wait — signal candle band hote hi aayega.`);
+        await broadcast(`⚡ <b>${p.label}</b> price ${fmtPx(t.bid, sc.digits)} ab <b>${p.dir}</b> setup ke zone mein hai.\nZone: <b>${fmtPx(p.lo, sc.digits)} – ${fmtPx(p.hi, sc.digits)}</b> (level ${fmtPx(p.level, sc.digits)}, ${p.tf})${p.liq && p.liq.length ? '\nLiquidity: ' + p.liq.join(', ') : ''}\nAb ${p.tf} candle ${p.dir === 'SELL' ? 'neeche' : 'upar'} band hone ka wait — signal candle band hote hi aayega${p.expires ? ` (setup ${hhmm(p.expires, cfg.displayTz)} tak valid)` : ''}.`);
       }
     }
   }
@@ -438,4 +481,4 @@ function start({ ask, online, dir }) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-module.exports = { start, replay, outcome, statsOf, liquidityLevels, signalText, DEFAULTS, SYMBOLS };
+module.exports = { start, replay, outcome, statsOf, liquidityLevels, signalText, setupText, DEFAULTS, SYMBOLS };

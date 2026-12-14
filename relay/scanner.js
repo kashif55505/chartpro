@@ -116,8 +116,33 @@ function replay(bars, sc, cfg) {
     arms.push(arm);
     setups.push({ id: arm.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir, type, level: r(level), lo: r(level - arm.tol), hi: r(level + arm.tol), time: arm.time,
       swing: extra.swingPrice != null ? r(extra.swingPrice) : null, swingTime: extra.swingI != null ? T[extra.swingI] : null, breakTime: T[k], breakClose: r(C[k]),
-      breakHigh: r(H[k]), breakLow: r(L[k]), liq: arm.liq, expires: T[k] + tfSec + armBars * tfSec, trend: trendOf(highs, lows) });
+      breakHigh: r(H[k]), breakLow: r(L[k]), liq: arm.liq, expires: T[k] + tfSec + armBars * tfSec, trend: trendOf(highs, lows),
+      plan: (() => { const pl = plan(k, dir === 'SELL', level, dir === 'SELL' ? H[k] : L[k]); return pl.err ? { err: pl.err } : { entry: r(pl.entry), sl: r(pl.sl), slPips: Math.round(pl.slPips), tp1: r(pl.tp1), tp2: r(pl.tp2), tp2From: pl.tp2From, slFrom: pl.pick.from, rr2: +(Math.abs(pl.tp2 - pl.entry) / pl.risk).toFixed(1) }; })() });
+    arm.plan = setups[setups.length - 1].plan;
   };
+  // SL / TP for a trade entered at `entry` on candle k:
+  // SL beyond the last swing high (sell) / low (buy) — the pullback's lower high / higher low first, then the swings
+  // before it — the first one that gives minSlPips..maxSlPips (Gold 60-140). TP1 = 1:1, TP2 = next swing low / high (30 pips before), else 1:2.
+  function plan(k, sell, entry, ext) {
+    const buf = sc.slBufPips * pip, swings = [];
+    if (isFinite(ext)) swings.push({ px: ext, at: null, name: sell ? 'lower high' : 'higher low' });
+    const conf = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
+    for (let q = conf.length - 1; q >= 0; q--) { let a = conf[q].price; for (let j = conf[q].i; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]); swings.push({ px: a, at: T[conf[q].i], name: sell ? 'swing high' : 'swing low' }); }
+    let pick = null, tooBig = null;
+    for (const w of swings) {
+      const sl0 = sell ? w.px + buf : w.px - buf, pp = Math.abs(sl0 - entry) / pip;
+      if (!(sell ? sl0 > entry : sl0 < entry) || pp < sc.minSlPips) continue;   // too close: the swing before it
+      if (pp <= sc.maxSlPips) pick = { sl: sl0, from: `last ${w.name} ${r(w.px)}`, at: w.at }; else tooBig = Math.round(pp);
+      break;
+    }
+    if (!pick) return { err: tooBig ? `Last swing ${sell ? 'high' : 'low'} pe SL ${tooBig} pips banta hai — limit ${sc.maxSlPips} se bara` : `SL ke liye ${sc.minSlPips}-${sc.maxSlPips} pips mein koi swing ${sell ? 'high' : 'low'} nahi mila` };
+    const sl = pick.sl, risk = Math.abs(sl - entry), slPips = risk / pip, tp1 = sell ? entry - risk : entry + risk;
+    const cand = (sell ? lows : highs).filter(x => !x.swept && x.i + p <= k && (sell ? x.price < tp1 : x.price > tp1));
+    const next = cand.length ? cand.reduce((a, b) => (sell ? b.price > a.price : b.price < a.price) ? b : a) : null;
+    let tp2 = next ? (sell ? next.price + sc.tp2BufPips * pip : next.price - sc.tp2BufPips * pip) : null, tp2From = next ? 'agla swing ' + (sell ? 'low ' : 'high ') + r(next.price) : '1:2';
+    if (tp2 == null || (sell ? tp2 >= tp1 : tp2 <= tp1)) { tp2 = sell ? entry - 2 * risk : entry + 2 * risk; tp2From = '1:2'; }
+    return { entry, sl, risk, slPips, tp1, tp2, tp2From, pick };
+  }
   for (let k = 0; k < n; k++) {
     // a swing at i is only known p candles later
     const i = k - p;
@@ -165,28 +190,9 @@ function replay(bars, sc, cfg) {
       const hour = Math.floor(T[k] / 3600) % 24;
       if (cfg.skipHoursUTC.includes(hour)) { why('Sydney / rollover ka waqt'); continue; }
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
-      // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
-      // SL = beyond the LAST swing high (sell) / swing low (buy): the lower high / higher low the pullback just made.
-      // Swings closer than minSlPips (Gold 60) are passed over: the swing before it, until one lands in 60-140 pips.
-      const entry = C[k], buf = sc.slBufPips * pip;
-      const swings = [];
-      if (isFinite(arm.ext)) swings.push({ px: arm.ext, at: null, name: sell ? 'lower high' : 'higher low' });
-      const conf = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
-      for (let q = conf.length - 1; q >= 0; q--) { let a = conf[q].price; for (let j = conf[q].i; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]); swings.push({ px: a, at: T[conf[q].i], name: sell ? 'swing high' : 'swing low' }); }
-      let pick = null, tooBig = null;
-      for (const w of swings) {
-        const sl0 = sell ? w.px + buf : w.px - buf, pp = Math.abs(sl0 - entry) / pip;
-        if (!(sell ? sl0 > entry : sl0 < entry) || pp < sc.minSlPips) continue;   // too close: the swing before it
-        if (pp <= sc.maxSlPips) pick = { sl: sl0, from: `last ${w.name} ${r(w.px)}`, at: w.at }; else tooBig = Math.round(pp);
-        break;
-      }
-      if (!pick) { why(tooBig ? `Last swing ${sell ? 'high' : 'low'} pe SL ${tooBig} pips banta hai — limit ${sc.maxSlPips} se bara` : `SL ke liye koi swing ${sell ? 'high' : 'low'} nahi mila`); continue; }
-      const sl = pick.sl, risk = Math.abs(sl - entry), slPips = risk / pip;
-      const tp1 = sell ? entry - risk : entry + risk;
-      const cand = (sell ? lows : highs).filter(x => !x.swept && x.i + p <= k && (sell ? x.price < tp1 : x.price > tp1));
-      const next = cand.length ? cand.reduce((a, b) => (sell ? b.price > a.price : b.price < a.price) ? b : a) : null;
-      let tp2 = next ? (sell ? next.price + sc.tp2BufPips * pip : next.price - sc.tp2BufPips * pip) : null, tp2From = next ? 'agla swing ' + (sell ? 'low ' : 'high ') + r(next.price) : '1:2';
-      if (tp2 == null || (sell ? tp2 >= tp1 : tp2 <= tp1)) { tp2 = sell ? entry - 2 * risk : entry + 2 * risk; tp2From = '1:2'; }
+      const pl = plan(k, sell, C[k], arm.ext);
+      if (pl.err) { why(pl.err); continue; }
+      const { entry, sl, risk, slPips, tp1, tp2, tp2From, pick } = pl;
       if (cfg.liquidityFilter) {
         const lo = Math.min(tp1, sl), hi = Math.max(tp1, sl);
         const near = liquidityLevels(s, k, cfg).find(lv => lv.price > lo && lv.price < hi);
@@ -230,7 +236,7 @@ function replay(bars, sc, cfg) {
       breakouts.push({ k, up: true, high: H[k], low: L[k], level: lvl, swingI: sw.i });
     }
   }
-  return { signals, setups, skipped, dropped, pending: arms.map(a => ({ id: a.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir: a.dir, type: a.type, level: r(a.level), lo: r(a.level - a.tol), hi: r(a.level + a.tol), time: a.time, touched: a.touched, liq: a.liq, expires: a.time + armBars * tfSec })) };
+  return { signals, setups, skipped, dropped, pending: arms.map(a => ({ id: a.id, sym: sc.name, label: sc.label, tf: cfg.tf, dir: a.dir, type: a.type, level: r(a.level), lo: r(a.level - a.tol), hi: r(a.level + a.tol), time: a.time, touched: a.touched, liq: a.liq, expires: a.time + armBars * tfSec, plan: a.plan })) };
 }
 
 // what happened to a signal after it was given: open → tp1 (running) → TP2 / TP1 (back to entry) | SL | expired
@@ -279,6 +285,8 @@ function basisText(x, sc, cfg) {
   if (x.type === 'FO') return `${x.tf} candle ne swing ${sell ? 'high' : 'low'} ${P(x.swing)}${swingWhen} ke ${sell ? 'upar' : 'neeche'} break kiya, phir candle body wapas ${P(x.level)} ke ${sell ? 'neeche' : 'upar'} band hui → <b>fakeout / liquidity grab</b>.`;
   return `${hhmm(x.breakTime, tz)} ki ${x.tf} candle ne body close ${x.breakClose != null ? P(x.breakClose) + ' ' : ''}se swing ${sell ? 'low' : 'high'} ${P(x.swing != null ? x.swing : x.level)}${swingWhen} toda → <b>${sell ? 'support toota (breakdown)' : 'resistance toota (breakout)'}</b>.`;
 }
+const planLines = (pl, sc) => { const d = sc.digits, F = v => fmtPx(v, d); if (!pl) return []; if (pl.err) return [`Plan: ${pl.err} — pullback ke baad dobara dekha jayega`];
+  return [`Plan (andaza, entry ${F(pl.entry)} pe):`, `  SL: ${F(pl.sl)} (${pl.slPips} pips, ${pl.slFrom})`, `  TP1: ${F(pl.tp1)} (1:1)`, `  TP2: ${F(pl.tp2)} (1:${pl.rr2}, ${pl.tp2From})`, `  <i>Asal SL/TP confirmation candle pe signal mein aayenge.</i>`]; };
 function setupText(x, sc, cfg) {
   const d = sc.digits, tz = cfg.displayTz, sell = x.dir === 'SELL', P = v => fmtPx(v, d), mins = Math.round((x.expires - x.time) / 60);
   return [
@@ -287,6 +295,7 @@ function setupText(x, sc, cfg) {
     `Kya hua: ${basisText(x, sc, cfg)}`,
     `Liquidity: ${x.liq && x.liq.length ? x.liq.join(', ') + (x.type === 'FO' ? ' — yeh liquidity le li gayi' : ' — yeh level toota') : 'is level pe koi session / PDH-PDL liquidity nahi'}`,
     `Zone: <b>${P(x.lo)} – ${P(x.hi)}</b> (level ${P(x.level)})`,
+    ...planLines(x.plan, sc),
     `Wait: price wapas zone tak aaye, phir ${x.tf} candle ${sell ? 'neeche (bearish, pichhli candle ke low ke neeche)' : 'upar (bullish, pichhli candle ke high ke upar)'} band ho — tab signal aayega.`,
     `Valid: ${hhmm(x.expires, tz)} tak (${mins >= 60 ? Math.round(mins / 6) / 10 + ' ghante' : mins + ' min'}) · Trend: ${x.trend} · ${SESS_OF(x.breakTime, cfg)} session · ${when(x.time, tz)}`,
   ].join('\n');
@@ -448,7 +457,7 @@ function start({ ask, online, dir }) {
         const zoneKey = `zone-${p.sym}-${p.dir}-${Math.round(p.level / (sc.pip * 20))}`;
         if (p.touched || seen(zoneKey) || t.bid < p.lo || t.bid > p.hi) continue;
         mark(zoneKey); save();
-        await broadcast(`⚡ <b>${p.label}</b> price ${fmtPx(t.bid, sc.digits)} ab <b>${p.dir}</b> setup ke zone mein hai.\nZone: <b>${fmtPx(p.lo, sc.digits)} – ${fmtPx(p.hi, sc.digits)}</b> (level ${fmtPx(p.level, sc.digits)}, ${p.tf})${p.liq && p.liq.length ? '\nLiquidity: ' + p.liq.join(', ') : ''}\nAb ${p.tf} candle ${p.dir === 'SELL' ? 'neeche' : 'upar'} band hone ka wait — signal candle band hote hi aayega${p.expires ? ` (setup ${hhmm(p.expires, cfg.displayTz)} tak valid)` : ''}.`);
+        await broadcast(`⚡ <b>${p.label}</b> price ${fmtPx(t.bid, sc.digits)} ab <b>${p.dir}</b> setup ke zone mein hai.\nZone: <b>${fmtPx(p.lo, sc.digits)} – ${fmtPx(p.hi, sc.digits)}</b> (level ${fmtPx(p.level, sc.digits)}, ${p.tf})${p.liq && p.liq.length ? '\nLiquidity: ' + p.liq.join(', ') : ''}${p.plan && !p.plan.err ? `\nPlan: SL ${fmtPx(p.plan.sl, sc.digits)} (${p.plan.slPips} pips) · TP1 ${fmtPx(p.plan.tp1, sc.digits)} · TP2 ${fmtPx(p.plan.tp2, sc.digits)}` : ''}\nAb ${p.tf} candle ${p.dir === 'SELL' ? 'neeche' : 'upar'} band hone ka wait — signal candle band hote hi aayega${p.expires ? ` (setup ${hhmm(p.expires, cfg.displayTz)} tak valid)` : ''}.`);
       }
     }
   }

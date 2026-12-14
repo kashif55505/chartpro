@@ -28,7 +28,7 @@ const DEFAULTS = {
   strongBody: 1.0,           // breakout candle body ≥ this × average body of the last 20 candles
   armMin: 120,               // how long to wait for the pullback, in minutes
   fakeoutBars: 6,            // fakeout must be confirmed within 6 candles of the breakout
-  slMode: 'structure',       // 'structure': SL beyond the last SWING high/low of the structure (e.g. the day's 3,739 high)
+  slMode: 'swing',           // SL beyond the last swing high (sell) / swing low (buy), i.e. the latest lower high / higher low
                              // 'pullback':  SL beyond the pullback's own small high/low (old way, gives tiny SLs)
   structureMin: 120,         // a structure swing is the highest/lowest point of 2 hours on each side
   maxChaseAtr: 1.5,          // the trigger candle may close at most 1.5 × ATR past the level (no chasing)
@@ -166,19 +166,20 @@ function replay(bars, sc, cfg) {
       if (cfg.skipHoursUTC.includes(hour)) { why('Sydney / rollover ka waqt'); continue; }
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
       // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
-      const entry = C[k], buf = sc.slBufPips * pip, cands = [];
-      if (cfg.slMode !== 'pullback') {
-        const list = sell ? majorHighs : majorLows, from = list.length ? list[list.length - 1] : Math.max(0, k - 2 * mp);
-        let a = sell ? -Infinity : Infinity; for (let j = from; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]);
-        cands.push({ px: a, from: sell ? 'structure ka swing high' : 'structure ka swing low' });
-        // in a strong trend the structure swing is far away: then the last lower high (sell) / higher low (buy)
-        const sw = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
-        if (sw.length) { const last = sw[sw.length - 1]; let a2 = last.price; for (let j = last.i; j <= k; j++) a2 = sell ? Math.max(a2, H[j]) : Math.min(a2, L[j]); cands.push({ px: a2, from: sell ? 'last lower high' : 'last higher low' }); }
-      }
-      cands.push({ px: arm.ext, from: sell ? 'pullback ka high' : 'pullback ka low' });
+      // SL = beyond the LAST swing high (sell) / swing low (buy) — the latest lower high / higher low.
+      // If that swing is too close (< minSlPips), the one before it; if the price went past it since, that extreme counts.
+      const entry = C[k], buf = sc.slBufPips * pip, P = x => Math.round(x / pip);
+      const sw = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
       let pick = null, tried = [];
-      for (const c of cands) { if (!isFinite(c.px)) continue; const sl0 = sell ? c.px + buf : c.px - buf, pp = Math.abs(sl0 - entry) / pip; tried.push(`${c.from} ${Math.round(pp)}`); if ((sell ? sl0 > entry : sl0 < entry) && pp <= sc.maxSlPips && pp >= sc.minSlPips) { pick = { sl: sl0, from: c.from }; break; } }
-      if (!pick) { why(`SL ka koi theek swing nahi mila (pips: ${tried.join(', ')}; limit ${sc.minSlPips}-${sc.maxSlPips})`); continue; }
+      for (let q = sw.length - 1; q >= 0 && !pick; q--) {
+        let a = sw[q].price; for (let j = sw[q].i; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]);
+        const sl0 = sell ? a + buf : a - buf, pp = Math.abs(sl0 - entry) / pip;
+        if (pp < sc.minSlPips) continue;                                   // too close: take the swing before it
+        tried.push(P(pp));
+        if (pp <= sc.maxSlPips) pick = { sl: sl0, from: `last swing ${sell ? 'high' : 'low'} ${r(a)}`, at: T[sw[q].i] };
+        break;
+      }
+      if (!pick) { why(tried.length ? `Last swing ${sell ? 'high' : 'low'} pe SL ${tried[0]} pips banta hai — limit ${sc.maxSlPips} se bara` : `SL ke liye koi swing ${sell ? 'high' : 'low'} nahi mila`); continue; }
       const sl = pick.sl, risk = Math.abs(sl - entry), slPips = risk / pip;
       const tp1 = sell ? entry - risk : entry + risk;
       const cand = (sell ? lows : highs).filter(x => !x.swept && x.i + p <= k && (sell ? x.price < tp1 : x.price > tp1));
@@ -197,7 +198,7 @@ function replay(bars, sc, cfg) {
         setup: arm.type === 'FO' ? 'Fakeout (liquidity grab) + pullback' : sell ? 'Breakdown + pullback' : 'Breakout + pullback',
         time: T[k] + tfSec, barTime: T[k], level: r(arm.level),
         entry: r(entry), sl: r(sl), tp1: r(tp1), tp2: r(tp2), tp2From, slPips: Math.round(slPips), rr2: +(Math.abs(tp2 - entry) / risk).toFixed(1),
-        session: sess ? sess.name : '', trend: trendOf(highs, lows), slFrom: pick.from,
+        session: sess ? sess.name : '', trend: trendOf(highs, lows), slFrom: pick.from, slAt: pick.at,
         swing: arm.swingPrice != null ? r(arm.swingPrice) : null, swingTime: arm.swingI != null ? T[arm.swingI] : null, breakTime: T[arm.k], liq: arm.liq,
       });
     }
@@ -301,7 +302,7 @@ function signalText(x, sc, cfg) {
     ``,
     `Kyun: ${x.breakTime ? basisText(x, sc, cfg) + ' Pullback level ' + fmtPx(x.level, d) + ' tak aaya aur confirmation candle band hui.' : 'Level ' + fmtPx(x.level, d)}`,
     x.liq && x.liq.length ? `Liquidity: ${x.liq.join(', ')}` : '',
-    x.slFrom ? `SL ${x.slFrom} ke peeche` : '',
+    x.slFrom ? `SL: ${x.slFrom}${x.slAt ? ' (' + hhmm(x.slAt, cfg.displayTz) + ')' : ''} ke ${sell ? 'upar' : 'neeche'} + ${sc.slBufPips} pips` : '',
     `Trend: ${x.trend} · ${x.session || 'Session'} · ${when(x.time, cfg.displayTz)}`,
     `<i>Strategy rules se auto signal hai, financial advice nahi. Trade ka faisla aapka.</i>`,
   ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i)).join('\n');

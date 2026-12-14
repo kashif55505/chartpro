@@ -46,13 +46,13 @@ const DEFAULTS = {
   displayTz: 'Asia/Dubai',
   // Gold only. To scan BTC as well, put both entries of SYMBOLS below in scanner.json → "symbols".
   symbols: [
-    { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 15, tp2BufPips: 30, slBufPips: 3 },
+    { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 60, tp2BufPips: 30, slBufPips: 3 },
   ],
   telegram: { token: '', chats: [], code: '' },
 };
 const TF_SEC = { '1m': 60, '3m': 180, '5m': 300, '15m': 900 };
 const SYMBOLS = {   // ready-made entries for scanner.json
-  GOLD: { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 15, tp2BufPips: 30, slBufPips: 3 },
+  GOLD: { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 60, tp2BufPips: 30, slBufPips: 3 },
   BTCUSD: { name: 'BTCUSD', aliases: ['BTCUSD#', 'BTCUSDm'], label: 'BTC', pip: 1, digits: 2, maxSlPips: 900, minSlPips: 50, tp2BufPips: 30, slBufPips: 10 },
 };
 
@@ -167,7 +167,7 @@ function replay(bars, sc, cfg) {
       if (T[k] - lastSig[arm.dir] < cfg.cooldownMin * 60) { why('Abhi abhi isi taraf signal diya tha'); continue; }
       // SL: the last swing of the structure (and anything beyond it made since), or the pullback's own extreme
       // SL = beyond the LAST swing high (sell) / swing low (buy): the lower high / higher low the pullback just made.
-      // If that one is too close (< minSlPips), the confirmed swing before it.
+      // Swings closer than minSlPips (Gold 60) are passed over: the swing before it, until one lands in 60-140 pips.
       const entry = C[k], buf = sc.slBufPips * pip;
       const swings = [];
       if (isFinite(arm.ext)) swings.push({ px: arm.ext, at: null, name: sell ? 'lower high' : 'higher low' });

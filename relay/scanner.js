@@ -286,7 +286,7 @@ function basisText(x, sc, cfg) {
   return `${hhmm(x.breakTime, tz)} ki ${x.tf} candle ne body close ${x.breakClose != null ? P(x.breakClose) + ' ' : ''}se swing ${sell ? 'low' : 'high'} ${P(x.swing != null ? x.swing : x.level)}${swingWhen} toda → <b>${sell ? 'support toota (breakdown)' : 'resistance toota (breakout)'}</b>.`;
 }
 const planLines = (pl, sc) => { const d = sc.digits, F = v => fmtPx(v, d); if (!pl) return []; if (pl.err) return [`Plan: ${pl.err} — pullback ke baad dobara dekha jayega`];
-  return [`Plan (andaza, entry ${F(pl.entry)} pe):`, `  SL: ${F(pl.sl)} (${pl.slPips} pips, ${pl.slFrom})`, `  TP1: ${F(pl.tp1)} (1:1)`, `  TP2: ${F(pl.tp2)} (1:${pl.rr2}, ${pl.tp2From})`, `  <i>Asal SL/TP confirmation candle pe signal mein aayenge.</i>`]; };
+  return [`Plan (andaza, entry ${F(pl.entry)} pe):`, `  SL: ${F(pl.sl)} (${pl.slPips} pips, ${pl.slFrom})`, `  TP1: ${F(pl.tp1)} (1:1)`, `  TP2: ${F(pl.tp2)} (1:${pl.rr2}${pl.tp2From === '1:2' ? '' : ', ' + pl.tp2From})`, `  <i>Asal SL/TP confirmation candle pe signal mein aayenge.</i>`]; };
 function setupText(x, sc, cfg) {
   const d = sc.digits, tz = cfg.displayTz, sell = x.dir === 'SELL', P = v => fmtPx(v, d), mins = Math.round((x.expires - x.time) / 60);
   return [
@@ -308,7 +308,7 @@ function signalText(x, sc, cfg) {
     `Entry: <b>${fmtPx(x.entry, d)}</b>`,
     `SL: ${fmtPx(x.sl, d)} (${x.slPips} pips)`,
     `TP1: ${fmtPx(x.tp1, d)} (1:1)`,
-    `TP2: ${fmtPx(x.tp2, d)} (1:${x.rr2}, ${x.tp2From})`,
+    `TP2: ${fmtPx(x.tp2, d)} (1:${x.rr2}${x.tp2From === '1:2' ? '' : ', ' + x.tp2From})`,
     ``,
     `Kyun: ${x.breakTime ? basisText(x, sc, cfg) + ' Pullback level ' + fmtPx(x.level, d) + ' tak aaya aur confirmation candle band hui.' : 'Level ' + fmtPx(x.level, d)}`,
     x.liq && x.liq.length ? `Liquidity: ${x.liq.join(', ')}` : '',

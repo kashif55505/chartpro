@@ -49,13 +49,13 @@ const DEFAULTS = {
   displayTz: 'Asia/Dubai',
   // Gold only. To scan BTC as well, put both entries of SYMBOLS below in scanner.json → "symbols".
   symbols: [
-    { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 60, tp2BufPips: 30, slBufPips: 3 },
+    { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 160, minSlPips: 60, tp2BufPips: 30, slBufPips: 3 },
   ],
   telegram: { token: '', chats: [], code: '' },
 };
 const TF_SEC = { '1m': 60, '3m': 180, '5m': 300, '15m': 900 };
 const SYMBOLS = {   // ready-made entries for scanner.json
-  GOLD: { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 140, minSlPips: 60, tp2BufPips: 30, slBufPips: 3 },
+  GOLD: { name: 'GOLD', aliases: ['XAUUSD', 'GOLD#', 'XAUUSD#', 'GOLDm#'], label: 'Gold', pip: 0.1, digits: 2, maxSlPips: 160, minSlPips: 60, tp2BufPips: 30, slBufPips: 3 },
   BTCUSD: { name: 'BTCUSD', aliases: ['BTCUSD#', 'BTCUSDm'], label: 'BTC', pip: 1, digits: 2, maxSlPips: 900, minSlPips: 50, tp2BufPips: 30, slBufPips: 10 },
 };
 
@@ -125,7 +125,7 @@ function replay(bars, sc, cfg) {
   };
   // SL / TP for a trade entered at `entry` on candle k:
   // SL beyond the last swing high (sell) / low (buy) — the pullback's lower high / higher low first, then the swings
-  // before it — the first one that gives minSlPips..maxSlPips (Gold 60-140). TP1 = 1:1, TP2 = next swing low / high (30 pips before), else 1:2.
+  // before it — the first one that gives minSlPips..maxSlPips (Gold 60-160). TP1 = 1:1, TP2 = next swing low / high (30 pips before), else 1:2.
   function plan(k, sell, entry, ext) {
     const buf = sc.slBufPips * pip, swings = [];
     if (isFinite(ext)) swings.push({ px: ext, at: null, name: sell ? 'lower high' : 'higher low' });

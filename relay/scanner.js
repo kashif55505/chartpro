@@ -44,6 +44,7 @@ const DEFAULTS = {
   notifySetups: ['5m'],      // "setup ban raha hai, pullback ka wait" messages for these timeframes ([] = off)
   notifyZone: false,         // extra message the moment price reaches a waiting setup's level (off: one message per zone is enough)
   notifyCancel: false,       // message when a setup will not become a trade (off by default; /zones shows what is waiting)
+  oneTrade: true,            // no new signal while a trade on the same symbol is still running before TP1
   zonePips: 30,              // setups within 30 pips of an announced zone count as the same zone (no second message)
   displayTz: 'Asia/Dubai',
   // Gold only. To scan BTC as well, put both entries of SYMBOLS below in scanner.json → "symbols".
@@ -447,6 +448,8 @@ function start({ ask, online, dir }) {
       for (const x of res.signals) if (fresh(x) && !st.signals.some(y => y.id === x.id)) {
         // one move, one signal: skip if the same symbol/direction was signalled on another timeframe a moment ago
         if (st.signals.some(y => y.sym === x.sym && y.dir === x.dir && Math.abs(y.time - x.time) < cfg.cooldownMin * 60)) continue;
+        // one trade at a time: no new signal while another is running and not yet at TP1 (after TP1 its SL is at entry)
+        if (cfg.oneTrade !== false && st.signals.some(y => y.sym === x.sym && y.status === 'open')) continue;
         st.tradeNo = (st.tradeNo || 0) + 1;
         const sig = { ...x, no: st.tradeNo, status: 'open', statusAt: null };
         st.signals.push(sig); save(); console.log('SIGNAL', x.tf, x.dir, x.sym, x.entry, 'SL', x.sl, 'TP1', x.tp1, 'TP2', x.tp2);

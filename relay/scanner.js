@@ -42,7 +42,9 @@ const DEFAULTS = {
   ],
   liquidityFilter: true,
   notifySetups: ['5m'],      // "setup ban raha hai, pullback ka wait" messages for these timeframes ([] = off)
-  notifyZone: true,          // live message the moment price reaches a waiting setup's level
+  notifyZone: false,         // extra message the moment price reaches a waiting setup's level (off: one message per zone is enough)
+  notifyCancel: false,       // message when a setup will not become a trade (off by default; /zones shows what is waiting)
+  zonePips: 30,              // setups within 30 pips of an announced zone count as the same zone (no second message)
   displayTz: 'Asia/Dubai',
   // Gold only. To scan BTC as well, put both entries of SYMBOLS below in scanner.json → "symbols".
   symbols: [
@@ -303,7 +305,7 @@ function setupText(x, sc, cfg) {
 function signalText(x, sc, cfg) {
   const d = sc.digits, sell = x.dir === 'SELL';
   return [
-    `${sell ? '🔴 SELL' : '🟢 BUY'} <b>${x.label}</b> (${x.sym}, ${x.tf}) — ${x.setup}`,
+    `${sell ? '🔴' : '🟢'} <b>TRADE ACTIVE${x.no ? ' #' + x.no : ''} — ${x.dir} ${x.label}</b> (${x.tf}, ${x.setup})`,
     ``,
     `Entry: <b>${fmtPx(x.entry, d)}</b>`,
     `SL: ${fmtPx(x.sl, d)} (${x.slPips} pips)`,
@@ -317,7 +319,18 @@ function signalText(x, sc, cfg) {
     `<i>Strategy rules se auto signal hai, financial advice nahi. Trade ka faisla aapka.</i>`,
   ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i)).join('\n');
 }
-const STATUS_TEXT = { tp1: '✅ TP1 hit — SL entry pe le jayein (CTC)', TP2: '🎯 TP2 hit', TP1: '✅ TP1 ke baad entry pe band (CTC)', SL: '❌ SL hit', expired: '⌛ 24 ghante mein na TP1 na SL — signal khatam' };
+// status of a running trade, sent as a reply to that trade's own message
+function statusText(sig, status, sc) {
+  const d = sc.digits, F = v => fmtPx(v, d), sell = sig.dir === 'SELL', no = sig.no ? `#${sig.no} ` : '', head = `${no}${sig.dir} ${sig.label} @ ${F(sig.entry)}`;
+  const pips = px => Math.round((sell ? sig.entry - px : px - sig.entry) / sc.pip);
+  const sp = v => (v > 0 ? '+' : '') + v + ' pips';
+  if (status === 'tp1') return `✅ <b>${head}</b>\nTP1 ${F(sig.tp1)} hit (${sp(pips(sig.tp1))}).\nAb SL entry ${F(sig.entry)} pe le jayein — trade TP2 ${F(sig.tp2)} ke liye chal raha hai.`;
+  if (status === 'TP2') return `🎯 <b>${head}</b>\nTP2 ${F(sig.tp2)} hit (${sp(pips(sig.tp2))}). <b>Trade band.</b>`;
+  if (status === 'TP1') return `☑️ <b>${head}</b>\nTP1 ke baad price entry pe wapas aayi — entry pe band (TP1 pe ${sp(pips(sig.tp1))} mil chuke). <b>Trade band.</b>`;
+  if (status === 'SL') return `❌ <b>${head}</b>\nSL ${F(sig.sl)} hit (${sp(pips(sig.sl))}). <b>Trade band.</b>`;
+  if (status === 'expired') return `⌛ <b>${head}</b>\n24 ghante mein na TP1 na SL. <b>Trade khatam.</b>`;
+  return `${head}: ${status}`;
+}
 
 // ------------------------------------------------------------------ runner (inside the relay)
 function start({ ask, online, dir }) {
@@ -340,7 +353,18 @@ function start({ ask, online, dir }) {
     const r = await fetch(`https://api.telegram.org/bot${cfg.telegram.token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
     return r.json();
   }
-  async function broadcast(text) { for (const c of chats()) { try { await tg('sendMessage', { chat_id: c, text, parse_mode: 'HTML', disable_web_page_preview: true }); } catch (e) { console.log('telegram:', e.message); } } }
+  async function broadcast(text, replyTo) {
+    const ids = {};
+    for (const c of chats()) {
+      try {
+        const params = { chat_id: c, text, parse_mode: 'HTML', disable_web_page_preview: true };
+        if (replyTo && replyTo[c]) params.reply_parameters = { message_id: replyTo[c], allow_sending_without_reply: true };
+        const j = await tg('sendMessage', params); if (j && j.result) ids[c] = j.result.message_id;
+      } catch (e) { console.log('telegram:', e.message); }
+    }
+    return ids;
+  }
+  const activeTrades = sym => st.signals.filter(x => (!sym || x.sym === sym) && (x.status === 'open' || x.status === 'tp1'));
 
   function statsText() {
     const S = statsOf(st.signals); const lines = ['📊 <b>Signals ka record</b>'];
@@ -360,9 +384,11 @@ function start({ ask, online, dir }) {
           if (/^\/start/.test(cmd)) {
             const ok = known || !chats().length || !cfg.telegram.code || arg === cfg.telegram.code;
             if (ok && !known) { st.chats.push(chat); save(); }
-            await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Gurleen Trader signals ON. Gold ke signals yahan aayenge.\n/stats — win ratio\n/stop — band karein' : 'Code ghalat hai. /start CODE bhejein.' });
+            await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Gurleen Trader signals ON. Gold ke signals yahan aayenge.\n/active — chal rahe trades\n/zones — kis zone ka wait hai\n/stats — win ratio\n/stop — band karein' : 'Code ghalat hai. /start CODE bhejein.' });
           } else if (/^\/stop/.test(cmd) && known) { st.chats = st.chats.filter(c => String(c) !== chat); save(); await tg('sendMessage', { chat_id: chat, text: 'Signals band. Dobara: /start' }); }
           else if (/^\/stats/.test(cmd) && known) await tg('sendMessage', { chat_id: chat, text: statsText(), parse_mode: 'HTML' });
+          else if (/^\/active/.test(cmd) && known) await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: activeTrades().length ? '📌 <b>Active trades</b>\n' + activeTrades().map(x => { const d = (scOf(x.sym) || { digits: 2 }).digits, F = v => fmtPx(v, d); return `#${x.no || '-'} ${x.dir} ${x.label} @ ${F(x.entry)} · SL ${x.status === 'tp1' ? F(x.entry) + ' (entry)' : F(x.sl)} · TP1 ${F(x.tp1)}${x.status === 'tp1' ? ' ✅' : ''} · TP2 ${F(x.tp2)}`; }).join('\n') : 'Abhi koi trade active nahi.' });
+          else if (/^\/zones/.test(cmd) && known) { const P = Object.values(live.pending).flat(); await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: P.length ? '⏳ <b>Zones jahan setup ka wait hai</b>\n' + P.map(x => { const d = (scOf(x.sym) || { digits: 2 }).digits; return `${x.dir} ${x.label} (${x.tf}) zone ${fmtPx(x.lo, d)} – ${fmtPx(x.hi, d)}${x.expires ? ' · ' + hhmm(x.expires, cfg.displayTz) + ' tak' : ''}`; }).join('\n') : 'Abhi koi zone nahi.' }); }
         }
         save();
       } catch (e) { await sleep(10e3); }
@@ -385,7 +411,7 @@ function start({ ask, online, dir }) {
     if (RANK[status] <= RANK[sig.status] || FINAL.has(sig.status)) return;
     const was = sig.status; sig.status = status; sig.statusAt = at;
     const sc = scOf(sig.sym) || { digits: 2 };
-    if (!(was === 'tp1' && status === 'TP1')) await broadcast(`${STATUS_TEXT[status]} · ${sig.dir} ${sig.label} (${sig.tf}) @ ${fmtPx(sig.entry, sc.digits)}${how ? ' · ' + how : ''}`);
+    await broadcast(statusText(sig, status, { pip: 0.1, ...sc }), sig.msg);
     save();
   }
 
@@ -407,10 +433,13 @@ function start({ ask, online, dir }) {
       const fresh = x => x.time >= now - 3 * tfSec && x.time >= st.since;
       for (const su of res.setups) if ((cfg.notifySetups || []).includes(tf) && fresh(su) && !seen(su.id)) {
         mark(su.id);
+        const zoneKey = `z-${su.sym}-${su.dir}-${Math.round(su.level / (sc.pip * (cfg.zonePips || 30)))}`;
+        if (seen(zoneKey) || (su.plan && su.plan.err) || activeTrades(su.sym).length) continue;   // same zone already told / no valid SL / a trade is running
+        mark(zoneKey);
         await broadcast(setupText(su, sc, cfg));
       }
       // a setup we told about that will not become a signal: say why, so nobody waits for nothing
-      for (const x of [...(res.skipped || []), ...(res.dropped || [])]) if (!x.quiet && fresh(x) && seen(x.id) && !seen('end-' + x.id)) {
+      if (cfg.notifyCancel) for (const x of [...(res.skipped || []), ...(res.dropped || [])]) if (!x.quiet && fresh(x) && seen(x.id) && !seen('end-' + x.id)) {
         mark('end-' + x.id);
         const su = res.setups.find(q => q.id === x.id) || {};
         await broadcast(`❌ <b>${sc.label}</b> (${tf}) ${x.dir} setup${su.level != null ? ' @ ' + fmtPx(su.level, sc.digits) : ''} — <b>signal nahi</b>.\nWajah: ${x.reason}${x.price != null ? `\nPrice: ${fmtPx(x.price, sc.digits)}` : ''}`);
@@ -418,9 +447,10 @@ function start({ ask, online, dir }) {
       for (const x of res.signals) if (fresh(x) && !st.signals.some(y => y.id === x.id)) {
         // one move, one signal: skip if the same symbol/direction was signalled on another timeframe a moment ago
         if (st.signals.some(y => y.sym === x.sym && y.dir === x.dir && Math.abs(y.time - x.time) < cfg.cooldownMin * 60)) continue;
-        const sig = { ...x, status: 'open', statusAt: null };
+        st.tradeNo = (st.tradeNo || 0) + 1;
+        const sig = { ...x, no: st.tradeNo, status: 'open', statusAt: null };
         st.signals.push(sig); save(); console.log('SIGNAL', x.tf, x.dir, x.sym, x.entry, 'SL', x.sl, 'TP1', x.tp1, 'TP2', x.tp2);
-        await broadcast(signalText(sig, sc, cfg));
+        sig.msg = await broadcast(signalText(sig, sc, cfg)); save();
       }
       for (const sig of st.signals) {
         if (sig.sym !== sc.name || sig.tf !== tf || FINAL.has(sig.status) || bars[0].time > sig.barTime) continue;

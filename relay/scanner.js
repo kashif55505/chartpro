@@ -78,7 +78,8 @@ function series(bars) {
 function liquidityLevels(s, k, cfg) {
   const day = t => Math.floor(t / 86400), today = day(s.T[k]), out = [];
   let prev = null; for (let j = k; j >= 0; j--) if (day(s.T[j]) < today) { prev = day(s.T[j]); break; }
-  const range = (from, to) => { let hi = -Infinity, lo = Infinity; for (let j = 0; j <= k; j++) if (s.T[j] >= from && s.T[j] < to) { hi = Math.max(hi, s.H[j]); lo = Math.min(lo, s.L[j]); } return isFinite(hi) ? { hi, lo } : null; };
+  const lb = t => { let a = 0, b = k + 1; while (a < b) { const m = (a + b) >> 1; if (s.T[m] < t) a = m + 1; else b = m; } return a; };   // first candle at/after t
+  const range = (from, to) => { let hi = -Infinity, lo = Infinity; for (let j = lb(from); j <= k && s.T[j] < to; j++) { hi = Math.max(hi, s.H[j]); lo = Math.min(lo, s.L[j]); } return isFinite(hi) ? { hi, lo } : null; };
   if (prev != null) { const r = range(prev * 86400, (prev + 1) * 86400); if (r) out.push({ name: 'PDH', price: r.hi, end: (prev + 1) * 86400, up: true }, { name: 'PDL', price: r.lo, end: (prev + 1) * 86400, up: false }); }
   for (const d of [prev, today]) {
     if (d == null) continue;
@@ -88,7 +89,7 @@ function liquidityLevels(s, k, cfg) {
       const r = range(from, to); if (r) out.push({ name: ss.name + ' High', price: r.hi, end: to, up: true }, { name: ss.name + ' Low', price: r.lo, end: to, up: false });
     }
   }
-  return out.filter(lv => { for (let j = 0; j <= k; j++) if (s.T[j] >= lv.end && (lv.up ? s.H[j] > lv.price : s.L[j] < lv.price)) return false; return true; });
+  return out.filter(lv => { for (let j = lb(lv.end); j <= k; j++) if (lv.up ? s.H[j] > lv.price : s.L[j] < lv.price) return false; return true; });
 }
 
 function trendOf(highs, lows) {
@@ -127,12 +128,17 @@ function replay(bars, sc, cfg) {
   // SL beyond the last swing high (sell) / low (buy) — the pullback's lower high / higher low first, then the swings
   // before it — the first one that gives minSlPips..maxSlPips (Gold 60-160). TP1 = 1:1, TP2 = next swing low / high (30 pips before), else 1:2.
   function plan(k, sell, entry, ext) {
-    const buf = sc.slBufPips * pip, swings = [];
-    if (isFinite(ext)) swings.push({ px: ext, at: null, name: sell ? 'lower high' : 'higher low' });
+    const buf = sc.slBufPips * pip;
     const conf = (sell ? highs : lows).filter(x => x.i + p <= k && (sell ? x.price > entry : x.price < entry));
-    for (let q = conf.length - 1; q >= 0; q--) { let a = conf[q].price; for (let j = conf[q].i; j <= k; j++) a = sell ? Math.max(a, H[j]) : Math.min(a, L[j]); swings.push({ px: a, at: T[conf[q].i], name: sell ? 'swing high' : 'swing low' }); }
-    let pick = null, tooBig = null;
-    for (const w of swings) {
+    let pick = null, tooBig = null, q = conf.length, ext2 = sell ? -Infinity : Infinity, from = k, usedExt = false;
+    const nextSwing = () => {   // newest first: the pullback's own extreme, then each confirmed swing before it (with anything beyond it since)
+      if (isFinite(ext) && !usedExt) { usedExt = true; return { px: ext, at: null, name: sell ? 'lower high' : 'higher low' }; }
+      if (--q < 0) return null;
+      for (let j = from; j >= conf[q].i; j--) ext2 = sell ? Math.max(ext2, H[j]) : Math.min(ext2, L[j]);
+      from = conf[q].i - 1;
+      return { px: sell ? Math.max(ext2, conf[q].price) : Math.min(ext2, conf[q].price), at: T[conf[q].i], name: sell ? 'swing high' : 'swing low' };
+    };
+    for (let w = nextSwing(); w; w = nextSwing()) {
       const sl0 = sell ? w.px + buf : w.px - buf, pp = Math.abs(sl0 - entry) / pip;
       if (!(sell ? sl0 > entry : sl0 < entry) || pp < sc.minSlPips) continue;   // too close: the swing before it
       if (pp <= sc.maxSlPips) pick = { sl: sl0, from: `last ${w.name} ${r(w.px)}`, at: w.at }; else tooBig = Math.round(pp);

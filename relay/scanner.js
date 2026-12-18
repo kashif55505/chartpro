@@ -21,7 +21,7 @@ const path = require('path');
 
 const DEFAULTS = {
   enabled: true,
-  tfs: ['3m', '5m'],         // timeframes scanned (1m left out: too much noise for swing-based SLs)
+  tfs: ['5m'],               // timeframes scanned: 5m only (3m and 1m gave more losing trades)
   bars: { '1m': 3000, '3m': 1200, '5m': 800 },   // 1m is used only if added to tfs   // candles read per timeframe (enough for yesterday's high/low)
   pollSec: 5,                // live price check every 5 seconds (TP/SL hits, price entering a setup zone)
   pivot: 3,                  // a swing high/low is the extreme of 3 candles on each side
